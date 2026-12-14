@@ -19,6 +19,7 @@ ${DISPLACE_GLSL}
 attribute vec4 aSeed;
 uniform float uMode;
 uniform vec3 uBox;        // size of the camera-following box
+uniform vec3 uOffset;     // integrated displacement in metres
 uniform vec3 uWind;       // m/s
 uniform float uGust;      // extra lift (snare / guitar hits)
 uniform float uHover;     // 0..1 freeze grains in the air (break)
@@ -46,7 +47,7 @@ void main() {
   float alpha = 1.0;
 
   if (uMode < 0.5 || (uMode > 2.5 && uMode < 3.5)) {
-    p = base + uWind * uTime * speed;
+    p = base + uOffset * speed;
     p.xz = mod(p.xz - uCamPos.xz + box.xz * 0.5, box.xz) + uCamPos.xz - box.xz * 0.5;
     float ground = terrainHeight(p.xz);
     float above;
@@ -92,7 +93,7 @@ void main() {
     alpha = step(terrainHeight(p.xz), p.y) * (1.0 - cyc) * step(0.5, rad) * smoothstep(0.0, 0.05, cyc);
   } else {
     // motes: big, slow, close to the lens
-    p = base + uWind * uTime * 0.15 * speed;
+    p = base + uOffset * 0.15 * speed;
     vec3 rel = mod(p - uCamPos + box * 0.5, box) - box * 0.5;
     p = uCamPos + rel;
     p.y += sin(uTime * 0.4 + aSeed.x * 20.0) * 0.4;
@@ -109,8 +110,10 @@ void main() {
   // sub-pixel grains would flicker as hard dots: fade them out instead
   float px = size * uProjScale / max(dist, 0.3);
   alpha *= smoothstep(0.5, 1.8, px);
-  gl_PointSize = max(px, 1.0);
+  gl_PointSize = clamp(px, 1.0, 0.12 * uProjScale);
   alpha *= smoothstep(0.2, 1.2, dist) * (1.0 - smoothstep(box.x * 0.32, box.x * 0.5, dist));
+  // Cull invisible points before rasterization (near-lens bokeh can be huge).
+  if (alpha < 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vAlpha = alpha * uOpacity;
 
   // lighting: sand lit by sun + sky, strongly forward-scattering when backlit
@@ -132,7 +135,7 @@ void main() {
   float r = dot(c, c) * 4.0;
   if (r > 1.0) discard;
   float a = exp(-r * 3.0) * vAlpha;
-  vec3 col = uMode > 2.5 ? uColor * (1.0 + uGlow * exp(-r * 6.0) * 3.0) : vCol;
+  vec3 col = uMode > 2.5 && uMode < 3.5 ? uColor * (1.0 + uGlow * exp(-r * 6.0) * 3.0) : vCol;
   gl_FragColor = vec4(col, a);
 }
 `;
@@ -150,6 +153,7 @@ export class Particles {
       ...U,
       uMode: { value: mode },
       uBox: { value: new THREE.Vector3(160, 30, 160) },
+      uOffset: { value: new THREE.Vector3() },
       uWind: { value: new THREE.Vector3(3, 0, 0.5) },
       uGust: { value: 0 },
       uHover: { value: 0 },

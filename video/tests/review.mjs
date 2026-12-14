@@ -1,10 +1,13 @@
 // Browser regressions for the defects found during the video review.
 // CHROME_PATH=/usr/bin/chromium npm test -- --swiftshader
 import assert from 'node:assert/strict';
+import { windTrack } from '../src/core/wind.js';
 import { Music } from '../src/core/music.js';
 import { openApp, parseArgs } from '../scripts/lib.mjs';
 const sampleMusic = new Music({fps:25,duration:1,curves:{test:[0,1,0]},beats:[],bars:[],sections:[],tempo_regions:[],events:{},hits:{}});
 assert.equal(sampleMusic.curve('test', 0.02), 0.5, 'interpolate the first curve interval');
+const wind = windTrack({ frames: 5000, fps: 25, curve: (_, t) => t > 180 ? 1 : 0 }, t => t);
+assert.ok(wind(180.04).offset[0] - wind(180).offset[0] < 0.53, 'wind speed changes cannot teleport grains');
 const args = parseArgs();
 const app = await openApp({ w: 320, h: 180, quality: 0.5, swiftshader: !!args.swiftshader });
 const errors = [];
@@ -39,6 +42,19 @@ try {
     const pos = d.worm.mesh.geometry.attributes.position;
     let aboveSand = -Infinity;
     for (let i = 0; i < pos.count; i += 7) aboveSand = Math.max(aboveSand, pos.getY(i) - duneHeight(pos.getX(i), pos.getZ(i)));
+    d.render(217);
+    const geometry = d.worm.mesh.geometry;
+    const wide = d.pour.uniforms.uBox.value.x;
+    d.render(222.61);
+    const resetBox = d.pour.uniforms.uBox.value.x;
+    const reused = geometry === d.worm.mesh.geometry;
+    const moonShots = [260.5, 277.45, 298].map(t => {
+      d.render(t);
+      return [U.uMoonDir1, U.uMoonDir2].every(moon => {
+        const p = moon.value.clone().multiplyScalar(1000).add(d.camera.position).project(d.camera);
+        return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1;
+      });
+    });
     d.post.render = originalRender;
     const freezes = [];
     for (const [a, b] of d.freezes) {
@@ -59,9 +75,13 @@ try {
       black.push({ t, max: pixels.reduce((v, p, i) => i % 4 === 3 ? v : Math.max(v, p), 0) });
     }
     d.applyWorld = originalWorld;
-    return { moving, checked, nonfinite, cameraError, aboveSand, freezes, seekEqual, black, rigged: !!d.rigged };
+    return { wide, resetBox, reused, moonShots, moving, checked, nonfinite, cameraError, aboveSand, freezes, seekEqual, black, rigged: !!d.rigged };
   });
   console.log(JSON.stringify(result, null, 2));
+  assert.equal(result.wide, 720);
+  assert.equal(result.resetBox, 160, 'aerial shot does not leak into rider shot');
+  assert.ok(result.reused, 'worm geometry is reused across frames');
+  assert.ok(result.moonShots.every(Boolean), 'both moons are in frame');
   assert.deepEqual(result.nonfinite, [], 'all 55 shots have finite transforms');
   assert.ok(result.checked >= 25, 'exercise rings across the timeline');
   assert.deepEqual(result.moving, [], 'impact centers stay fixed as waves expand');

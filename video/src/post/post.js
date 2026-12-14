@@ -163,8 +163,8 @@ const GradeShader = {
       if (uTitle > 0.0 && ti.a > 0.0) {
         // letters break into grains that drift downwind and fade as they go
         float keep = step(uTitleDissolve * 1.1, gh * (0.6 + 0.4 * vnoise(vUv * 8.0)));
-        float fadeOut = uTitleDissolve > 0.0 ? keep * pow(1.0 - uTitleDissolve, 1.5) * (0.5 + 0.5 * gh) : 1.0;
-        c = mix(c, ti.rgb, ti.a * uTitle * fadeOut);
+        float fadeOut = uTitleDissolve > 0.0 ? keep * pow(1.0 - uTitleDissolve, 1.5) * mix(1.0, 0.5 + 0.5 * gh, smoothstep(0.0, 0.14, uTitleDissolve)) : 1.0;
+        c += (ti.rgb - c * ti.a) * uTitle * fadeOut;
       }
 
       // storm: layers of sand streaking sideways, fast near the lens
@@ -212,6 +212,7 @@ export class Post {
   }
 
   render(scene, camera) {
+    this.rays.enabled = this.r.uSunOn.value > 0.001;
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;
     if (this.accum) {

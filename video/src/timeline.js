@@ -365,7 +365,7 @@ export function buildShots(m) {
     c.drift = { uGust: 1.0 + 2.2 * since(c.t, m.barTime(40), 2.5) + c.snareEnv, uOpacity: 0.75, uSize: 0.4 };
     const curve = [];
     for (let i = 0; i < 16; i++) { const r = spinePath(20 + i * 18); curve.push([r.x, duneHeight(r.x, r.z) + 14, r.z, 12]); }
-    c.pour = { curve, uOpacity: 0.6 * (0.4 + since(c.t, m.barTime(40), 3)), uSize: 0.9 };
+    c.pour = { curve, uBox: [1200, 80, 1200], uOpacity: 0.6 * (0.4 + since(c.t, m.barTime(40), 3)), uSize: 0.9 };
     c.rings = (h) => [mid.x + (hash1(h.i) - 0.5) * 300, mid.z + (hash1(h.i + 7) - 0.5) * 300, h.w * 1.4];
     c.ringShape = [90, 14, 0.72, 0.7];
     c.ringLife = 2.8;
@@ -400,7 +400,7 @@ export function buildShots(m) {
   const basinWalker = (t) => {
     const w = walker(basinPath, Math.min(t, stopT()), B(49));
     // he carries the thumper on his back until he plants it on bar 57
-    return { ...w, walk: t < stopT() ? w.walk : 0, carry: t < m.barTime(STAKE_BAR) - 0.3 };
+    return { ...w, walk: t < stopT() ? w.walk : 0, carry: t < B(STAKE_BAR) };
   };
   const stakeAt = () => { const w = basinWalker(stopT()); return { x: w.x + 1.1, z: w.z - 1.2 }; };
   cut('07a', 'Heat: across the basin on a long lens, rings run over the hardpan', B(49), (c) => {
@@ -411,9 +411,9 @@ export function buildShots(m) {
     c.ringShape = [22, 2.0, 0.4, 0.7];
     c.ringLife = 5;
     const W = onGround(w.x, w.z), A = follow(basinPath, c.t, B(49));
-    const cp = A.clone().add(V(-420, 0, 60));
+    const cp = A.clone().add(V(-280, 0, 45));
     cp.y = duneHeight(cp.x, cp.z) + 2.0;
-    aim(c.camera, cp, A.clone().lerp(W, 0.5).add(V(0, 1.4, 0)), 8);
+    aim(c.camera, cp, A.clone().lerp(W, 0.5).add(V(0, 1.4, -4)), 6);
     c.focus = 0;
   });
   cut('07b', 'Tracking the walker, who stops on the fill', B(53), (c) => {
@@ -430,8 +430,8 @@ export function buildShots(m) {
     c.walker = { ...w, heading: w.heading + 0.5 };
     c.feet = footprints(basinPath, stopT(), B(49));
     const s = stakeAt();
-    const drive = easeOutCubic(clamp((c.t - (m.barTime(STAKE_BAR) - 0.25)) / 0.25));
-    c.stake = { x: s.x, z: s.z, sink: 1.4 * (1 - drive), lift: c.t > m.barTime(STAKE_BAR) ? thumpLift(c.t) : 1 };
+    const drive = easeIn((c.t - B(STAKE_BAR)) / CUT_LEAD);
+    c.stake = { x: s.x, z: s.z, sink: -0.5 * (1 - drive), lift: c.t > m.barTime(STAKE_BAR) ? thumpLift(c.t) : 1 };
     c.ringHits = 'beat';
     c.rings = (h) => (h.t >= m.barTime(STAKE_BAR) - 0.05 ? [s.x, s.z, 1.5] : null);
     c.ringShape = [24, 2.2, 0.55, 0.55];
@@ -464,7 +464,7 @@ export function buildShots(m) {
   cut('07g', 'Grains lift from the cracked sand', B(64), (c) => {
     const { s } = stakeCut(c);
     const pos = onGround(s.x - 3.8, s.z + 1.6, 0.42);
-    const target = onGround(s.x - 1.8, s.z - 0.9, 0.16);
+    const target = onGround(s.x - 2.45, s.z - 1.5, 0.16);
     aim(c.camera, pos, target, 38);
     c.dust = { uBox: [8, 1.4, 8], uSize: 0.008, uGust: Math.min(1.5, beatEnv(c.t, 0.2) * 2), uOpacity: 0.9 };
     c.focus = 1.8;
@@ -485,7 +485,7 @@ export function buildShots(m) {
       const zz = mz - mr * 1.2 + i * (mr * 2.4 / 15);
       curve.push([mx, duneHeight(mx, zz) + mh * Math.exp(-Math.pow((zz - mz) / mr, 2)), zz, 1.0]);
     }
-    return { curve, uOpacity: opacity, uSize: 3.0 };
+    return { curve, uBox: [1600, 80, 1600], uOpacity: opacity, uSize: 1.25 };
   };
   const escapeWalker = (t) => {
     const w = basinWalker(t);
@@ -508,7 +508,7 @@ export function buildShots(m) {
     // over the walker's shoulder toward the mound; he and the thumper sit in the right third
     const M = V(mx0 - 40, duneHeight(mx0, mz0) + 5, mz0 + 30);
     const d = W.clone().sub(M).setY(0).normalize();
-    aim(c.camera, W.clone().addScaledVector(d, 9).add(V(d.z * 1.5, 1.7, -d.x * 1.5)), M, 26);
+    aim(c.camera, W.clone().addScaledVector(d, 9).add(V(-d.z * 2.3, 1.7, d.x * 2.3)), M, 26);
     c.pour = moundPlume(c.mounds[0], 0.35);
     c.ringHits = 'beat';
     const s = stakeAt();
@@ -528,7 +528,7 @@ export function buildShots(m) {
       const zz = mz - 90 + i * 12;
       curve.push([mx, duneHeight(mx, zz) + mh * Math.exp(-Math.pow((zz - mz) / 45, 2)), zz, 1.5]);
     }
-    c.pour = { curve, uOpacity: 0.6, uSize: 2.6 };
+    c.pour = { curve, uBox: [1200, 80, 1200], uOpacity: 0.36, uSize: 0.7 };
     c.look.fog = 0.0007;
     c.rings = (h) => { const [x, z] = moundA5(h.t)[0]; return [x, z, h.w]; };
     c.ringShape = [40, 5, 0.9, 0.8];
@@ -594,13 +594,13 @@ export function buildShots(m) {
   });
   cut('11b', 'Bass in: the mound surges toward us', B(79), (c) => {
     const { W, a } = b2(c);
-    aim(c.camera, W.clone().add(V(-6, 1.2, 2)), V(a.x, duneHeight(a.x, a.z) + 6, a.z), 24);
+    aim(c.camera, W.clone().add(V(-7.3, 1.3, 1.65)), V(a.x, duneHeight(a.x, a.z) + 6, a.z), 26);
   });
   cut('11c', 'Bass out: the walker moves off-rhythm', B(80), (c) => {
     const { W } = b2(c);
     // walking away without rhythm: steps on the hats, not the kicks
     const P = onGround(c.walker.x, c.walker.z);
-    aim(c.camera, W.clone().add(V(-5, 0.4, 3.5)), P.clone().add(V(0, 0.5, 0)), 30);
+    aim(c.camera, W.clone().add(V(-5, 0.5, -3.2)), P.clone().add(V(0, 0.85, 0)), 30);
   });
   cut('11d', 'From above: the mound and its wake close in', B(81), (c) => {
     const { W, a } = b2(c);
@@ -609,13 +609,13 @@ export function buildShots(m) {
   cut('11e', 'The walker braces', B(82), (c) => {
     const { W, a } = b2(c);
     c.walker = { ...c.walker, brace: 1 };
-    aim(c.camera, W.clone().add(V(-4, 1.0, -3)), V(a.x, duneHeight(a.x, a.z) + 8, a.z), 30);
+    aim(c.camera, W.clone().add(V(-7.5, 1.05, -2.05)), V(a.x, duneHeight(a.x, a.z) + 6, a.z), 30);
   });
   cut('12', 'B3: the mound accelerates, the ground heaves', B(83), (c) => {
     const { W, a } = b2(c);
     c.walker = { ...c.walker, brace: 1 };
     const back = lerp(8, 40, easeInOut(c.u));
-    aim(c.camera, W.clone().add(V(-back, 1.5 + back * 0.12, 6)), V(a.x, duneHeight(a.x, a.z) + 10, a.z), lerp(30, 42, c.u));
+    aim(c.camera, W.clone().add(V(-back, 1.4 + back * 0.10, -2.4 - 7 * c.u)), V(a.x, duneHeight(a.x, a.z) + 10, a.z), lerp(30, 42, c.u));
     c.mounds = [...moundOf(a), [a.x - 90, a.z + 60, 4 * c.u, 30], [a.x - 90, a.z - 60, 4 * c.u, 30]];
     c.drift = { uGust: 1 + 2 * c.u, uOpacity: 0.8 };
     c.shake = 0.15 + 0.5 * c.u + c.kickEnv * 0.3;
@@ -639,7 +639,7 @@ export function buildShots(m) {
     const s = stakeAt();
     c.stake = { x: s.x, z: s.z, sink: 0, lift: 1 };
     c.walker = { ...bw, heading: -Math.PI / 2, brace: 1 };
-    aim(c.camera, W.clone().add(V(-9, 0.9, 5)), H.clone().add(V(0, -2, 0)), 48);
+    aim(c.camera, W.clone().add(V(-19, 1.4, 6)), V(H.x, g + 4 + 42 * rise, H.z), 60);
     c.rings = (h) => (h.t >= m.barTime(86) - 0.08 ? [ax - 70, az, 2.2] : null);
     c.ringShape = [90, 12, 2.6, 0.5];
     c.ringLife = 5;
@@ -683,7 +683,7 @@ export function buildShots(m) {
   cut('14b', 'Head-on and low: the worm ploughs toward us', B(89), (c) => {
     const { H } = ride(c, { rise: 18 });
     const cam = H.clone().add(V(-30, 3, -150 + (c.t - B(89)) * 6));
-    cam.y = duneHeight(cam.x, cam.z) + 8;
+    cam.y = Math.max(H.y + 21, duneHeight(cam.x, cam.z) + 12);
     const target = H.clone().add(V(0, 18, 0));
     aim(c.camera, sightline(cam, target, 2), target, 37);
   });
@@ -698,8 +698,8 @@ export function buildShots(m) {
   });
   cut('14e', 'Long lens: a speck on the worm against the sun', B(95), (c) => {
     const { R } = ride(c);
-    const cam = R.clone().add(V(-340, 0, 40));
-    cam.y = clear(cam.x, cam.z, 10, 30);
+    const cam = R.clone().add(V(-255, 0, 40));
+    cam.y = Math.max(R.y + 6, clear(cam.x, cam.z, 10, 30));
     const target = R.clone().add(V(0, 4, 15));
     aim(c.camera, sightline(cam, target, 3), target, 27);
     c.look.sunAzim = 84;
@@ -709,7 +709,7 @@ export function buildShots(m) {
   cut('14f', 'Low fast chase; a storm wall rises ahead', B(97), (c) => {
     const { R } = ride(c);
     const cam = R.clone().add(V(-55, 0, 90));
-    cam.y = clear(cam.x, cam.z, 6, 12);
+    cam.y = Math.max(R.y + 8, clear(cam.x, cam.z, 12, 12));
     aim(c.camera, cam, R.clone().add(V(10, 4, -160)), 50);
     const z = lerp(wallZ0, R.z - 300, smoothstep(B(97), B(99), c.t));
     c.stormWall = [0, -1, -z, lerp(80, 420, smoothstep(B(97), B(99), c.t))];
@@ -759,7 +759,7 @@ export function buildShots(m) {
     const { R } = ride(c, { rise: 8 });
     c.worm.flex = 0;
     const tilt = easeInOut(clamp((c.t - CALM - 0.2) / 2.6));
-    aim(c.camera, R.clone().add(V(-8, 2, 6)), R.clone().add(V(-40 * tilt, lerp(2, 70, tilt), -60)), 44);
+    aim(c.camera, R.clone().add(V(-8, 2, 6)), R.clone().add(V(lerp(0, -10, tilt), lerp(2, 13, tilt), -60)), 48);
     c.drift = { uOpacity: 0.3, uGust: 0 };
     c.shake = 0;
     c.punch = 0;
@@ -797,7 +797,7 @@ export function buildShots(m) {
     c.mounds = [[wx, wz, 11, 24], [tx, tz, 6, 20]];
     c.rings = (h) => [...orbit(h.t), h.w * 1.6];
     c.ringShape = [60, 6, 1.0, 0.55];
-    const target = W.clone().add(V((wx - NX) * 0.17, 2.4, -26));
+    const target = W.clone().add(V((wx - NX) * 0.12, 5.6, -26));
     aim(c.camera, W.clone().add(V(7 - c.u * 4, 4, 17)), target, 43);
   }, () => { NZ = -16800; NX = crestX(9300, NZ); });
 
@@ -832,11 +832,11 @@ export function buildShots(m) {
   cut('17e', 'Climax: flying toward the moons', B(120), (c) => {
     night(c);
     const f = fly120(c.t);
-    aim(c.camera, f.pos, f.pos.clone().addScaledVector(f.dir, 100).add(V(0, -6, 0)), 50, f.roll);
+    aim(c.camera, f.pos, f.pos.clone().addScaledVector(f.dir, 100).add(V(0, lerp(-6, 8, easeInOut(c.u)), 0)), 54, f.roll);
     c.rings = (h) => { const hit = fly120(h.t); return [...ahead(hit.pos, hit.dir, h.i, 100, 450, 220, hash1), h.w * 1.6]; };
     c.ringShape = [150, 10, 2.2, 0.45];
     c.shake = c.kickEnv * 0.2;
-  }, () => { fly120 = flight({ t0: B(120), t1: B(123) + 1, x: 11000, z: -19000, heading: Math.PI * 1.08, turns: [0, -0.3, 0.3], period: 2 * 4 * 60 / 87.5, speed: (l) => 60 + l * 5, height: 22 }); });
+  }, () => { fly120 = flight({ t0: B(120), t1: B(123) + 1, x: 11000, z: -19000, heading: -0.05, turns: [0, -0.18, 0.18], period: 2 * 4 * 60 / 87.5, speed: (l) => 60 + l * 5, height: 22 }); });
 
   // =================== B7: the worm dives (bars 123-125) ========================
   cut('18', 'Dawn bleeds in; the worm dives in slow motion', B(123), (c) => {
@@ -848,7 +848,7 @@ export function buildShots(m) {
       const a = Math.PI * (0.08 + 0.84 * (k / 14)) + dive * 1.15;
       pts.push(V(x0 + Math.cos(a) * 170, g - 50 + Math.sin(a) * 160 - dive * 190, z0 + (k - 7) * 5));
     }
-    c.worm = { points: pts, plates: 46, open: 0.2, pour: { uOpacity: 0.9, uSize: 0.5 } };
+    c.worm = { points: pts, plates: 46, open: 0.2, pour: { uBox: [1200, 80, 1200], uOpacity: 0.65, uSize: 1.15 } };
     aim(c.camera, V(x0 - 40, clear(x0 - 40, z0 + 360, 8, 30), z0 + 360), V(x0 + 20, g + 60, z0), 42);
     c.drift = { uGust: 1.2, uOpacity: 0.6 };
     c.rings = (h) => {

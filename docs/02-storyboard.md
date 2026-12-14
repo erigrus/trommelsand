@@ -275,3 +275,7 @@ stay anchored to their impact positions, including moving-camera and moving-worm
 Built with three.js and custom GLSL. The shots in this document live as code in
 `video/src/timeline.js`, and the colour script lives in `video/src/look.js`.
 See [03-renderer](03-renderer.md) for how it works and [04-handoff](04-handoff.md) for the status of each shot.
+
+## Framing pass · 2026-12-14
+
+Same cut list and audio. Tighten the noon long lens, lower the thumper into the sand on bar 57 and keep it outside the macro in 07g. Separate the walker from the pole in 08a and 11b–e. Stay on the same side for the pullback in 12, then allow headroom for the breach. Raise the chase camera above foreground dunes. Keep the two moons in the tilt, crest silhouette and final approach in 16b, 17b and 17e.

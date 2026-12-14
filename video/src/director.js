@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { windTrack } from './core/wind.js';
 import { U } from './world/shared.js';
 import { MAX_RINGS, MAX_MOUNDS, duneHeight } from './world/terrain-fn.js';
 import { Terrain } from './world/terrain.js';
@@ -72,7 +73,7 @@ export class Director {
     this.pour = new Particles(this.scene, { count: Math.round(14000 * q), seed: 41, mode: 4 });
     this.walker = new Walker(this.scene);
     this.stake = new Stake(this.scene);
-    this.worm = new Worm(this.scene);
+    this.worm = new Worm(this.scene, q < 1 ? { segments: 200, radial: 40 } : {});
     this.skel = new WormSkeleton(this.scene);   // built by the timeline (cut 05d init)
 
     this.post = new Post(renderer, width, height);
@@ -82,8 +83,9 @@ export class Director {
     // rings stop expanding. Camera moves keep using music time.
     this.simRates = [
       [167.3, 170.5, 0.03], // break: everything hangs
-      [302.2, 310.4, 0.45], // B7: the worm dives in slow motion
+      [music.barTime(123), music.barTime(126), 0.45], // B7: the worm dives in slow motion
     ];
+    this.windAt = windTrack(music, t => this.sim(t));
     // Freeze frames at hard stops (the picture holds the stop's first frame).
     this.freezes = music.events.stops.filter(([a]) => a < 314);
 
@@ -92,7 +94,7 @@ export class Director {
   }
 
   async init() {
-    this.post.g.tTitle.value = await makeTitleTexture(this.width, this.height);
+    this.post.g.tTitle.value = await makeTitleTexture(1920, 1080);
     // the rigged walker if its model was fetched (npm run models), else the procedural one
     this.rigged = await RiggedWalker.load(this.scene);
     if (this.rigged) this.walker.visible = false;
@@ -131,6 +133,8 @@ export class Director {
    */
   renderFrame(t, { samples = 1, shutter = 0.5 } = {}) {
     if (samples <= 1) return this.render(t);
+    // A held frame has no shutter motion, including the first frame of the hold.
+    if (this.freezes.some(([a, b]) => t >= a && t < b)) return this.render(t);
     const shot = this.shotAt(t);
     const span = shutter / this.music.fps;
     this.post.beginAccum(samples);
@@ -150,7 +154,7 @@ export class Director {
     const shot = this.shotAt(t);
     const look = { ...sampleKeys(this.look, t) };
     const sim = this.sim(t);
-    const mid = m.curve('mid', t);
+    const wind = this.windAt(t);
 
     const ctx = {
       ...this.ctxBase(),
@@ -171,7 +175,7 @@ export class Director {
       stake: null,          // { x, z, sink, lift }
       worm: null,           // { points: Vector3[], flex, open, pour: {...particle params} }
       pour: null,           // { curve: [[x, y, z, r] x16], ...particle params } sand pouring off a line
-      wind: [6 + 7 * mid, 1.5],
+      wind: wind.velocity,
       post: {},
       dust: {}, drift: {}, motes: {}, spice: null, stormFx: null,
       rays: {},
@@ -185,6 +189,7 @@ export class Director {
     };
     shot.frame(ctx);
 
+    ctx.windOffset = ctx.wind === wind.velocity ? wind.offset : [ctx.wind[0] * sim, 0, ctx.wind[1] * sim];
     this.applyWorld(ctx, look);
     this.applyPost(ctx, look, t !== tMusic ? t : tFrame);
     this.post.render(this.scene, this.camera);
@@ -250,6 +255,8 @@ export class Director {
     const mounds = U.uMounds.value;
     mounds.forEach((v, i) => (ctx.mounds[i] ? v.set(...ctx.mounds[i]) : v.set(0, 0, 0, 0)));
     this.terrain.setFeet(ctx.feet);
+    const w = ctx.walker;
+    this.terrain.contact.value.set(w?.x ?? 0, w?.z ?? 0, w && w.y == null ? w.scale ?? 1 : 0);
 
     // never let a camera end up under the sand: dunes + rings + mounds, as the GPU sees them
     {
@@ -298,12 +305,12 @@ export class Director {
       sys.visible = params !== null && params?.visible !== false;
       if (sys.points.visible) sys.set({ ...common, ...defaults, ...params });
     };
-    show(this.dust, ctx.dust, { uBox: [160, 30, 160], uWind: wind, uGust: ctx.snareEnv * 0.5, uHover: 0, uSize: 0.035, uColor: sandRGB, uOpacity: 0.5 });
+    show(this.dust, ctx.dust, { uBox: [160, 30, 160], uWind: wind, uOffset: ctx.windOffset, uGust: ctx.snareEnv * 0.5, uHover: 0, uSize: 0.035, uColor: sandRGB, uOpacity: 0.5 });
     show(this.drift, ctx.drift, { uBox: [500, 60, 500], uWind: wind, uGust: ctx.snareEnv, uSize: 0.06, uColor: sandRGB, uOpacity: 0.5 });
-    show(this.motes, ctx.motes, { uBox: [14, 8, 14], uWind: wind, uSize: 0.02, uColor: sandRGB, uOpacity: 0.35 });
-    show(this.spice, ctx.spice, { uBox: [240, 45, 240], uWind: [1, 0, 0.3], uSize: 0.1, uColor: [0.3, 0.6, 1.0], uOpacity: 0.9, uGlow: 1.5 });
+    show(this.motes, ctx.motes, { uBox: [14, 8, 14], uWind: wind, uOffset: ctx.windOffset, uSize: 0.02, uColor: sandRGB, uOpacity: 0.35 });
+    show(this.spice, ctx.spice, { uBox: [240, 45, 240], uOffset: [ctx.sim, 0, 0.3 * ctx.sim], uSize: 0.1, uColor: [0.3, 0.6, 1.0], uOpacity: 0.9, uGlow: 1.5 });
     const stormFx = ctx.stormFx ?? (look.storm > 0.02 ? {} : null);
-    show(this.storm, stormFx, { uBox: [140, 50, 140], uWind: [55, -2, 14], uGust: 0, uSize: 0.12, uColor: sandRGB, uOpacity: 0.55 * look.storm });
+    show(this.storm, stormFx, { uBox: [140, 50, 140], uOffset: [55 * ctx.sim, 0, 14 * ctx.sim], uGust: 0, uSize: 0.12, uColor: sandRGB, uOpacity: 0.55 * look.storm });
 
     // figures
     const fig = this.rigged ?? this.walker;
@@ -337,7 +344,7 @@ export class Director {
         }
       }
       const { curve, ...params } = pour;
-      this.pour.set({ ...common, uWind: wind, uSize: 0.35, uColor: sandRGB, uOpacity: 0.55, ...params });
+      this.pour.set({ ...common, uBox: [160, 30, 160], uWind: wind, uSize: 0.35, uColor: sandRGB, uOpacity: 0.55, ...params });
     }
 
     // god rays + flare: where is the sun on screen?

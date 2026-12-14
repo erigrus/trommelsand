@@ -21,6 +21,10 @@ corrected. Browser regressions check frozen pixels, seek determinism, finite tra
 origins. The original per-shot aesthetic ratings below remain provisional until a full viewing with audio.
 Delete any existing `video/out/chunks/` before rendering these changes.
 
+## Review update — 2026-12-14
+
+[Landscape review](06-landscape.md) covers the new player and render changes. On this branch, tap **Film starten**. Tap the picture to pause or resume. The scene selector jumps directly to any cut. Use comma / period to inspect individual frames. The info overlay now shows time, shot, tempo, bar, frame rate and percussion levels. Earlier setup notes below describe the previous player.
+
 ## 1. Set up on your PC
 
 Needs: **git**, **Node 20+** (22 tested), **ffmpeg** on PATH (Windows: `winget install Gyan.FFmpeg`;
@@ -29,7 +33,7 @@ macOS: `brew install ffmpeg`). Python is only needed to re-run the analysis.
 ```bash
 git clone https://github.com/erigrus/trommelsand.git
 cd trommelsand
-git checkout claude/stoner-rock-music-video-i69ecp   # or main once PR #1 is merged
+git checkout review/landscape
 cd video
 npm install
 npx playwright install chromium
@@ -88,17 +92,17 @@ browser preview.
 | 04 A1 walker | 04a–d | 0:22–0:38 | ● | Rigged walker, footprints, step rings; camera position and aim both use the smoothed anchor (reviewed 2026-11-16) |
 | 05 A2 | 05a–d | 0:38–1:14.6 | ◑ | 05c (slip face) and 05d (skeleton from above, kicks like rain) are strong. 05a flight is plain |
 | 06 A3 skeleton | 06a–g | 1:14.6–1:51.2 | ◑ | Ribs, drifts, jaw ring work. 06b's sand pour reads as dirt on the ribs in a still; check in motion. 06g (dive) is plain |
-| 07 A4 noon | 07a–g | 1:51.2–2:27.7 | ● | Cracked basin, rings on the hardpan, thumper slam on bar 57 |
+| 07 A4 noon | 07a–g | 1:51.2–2:27.7 | ● | Ground contact shadow, corrected downward strike and cleaner macro framing |
 | 08 A5 mound | 08a–b | 2:27.7–2:46 | ◑ | The mound reads. The dust plume is faint |
 | 09 Break | 09 | 2:46–2:50.5 | ◑ | Hanging grains plus the push-in. Check in motion |
 | 10 B1 drop | 10 | 2:50.5–2:58.7 | ◑ | Time-lapse orbit. Check the ripple skitter on hats in motion |
-| 11 B2 approach | 11a–e | 2:58.7–3:12.5 | ● | Cuts follow the bass on/off; in 11c he walks away on the hats and keeps the displaced position in subsequent cuts (reviewed 2026-11-16) |
+| 11 B2 approach | 11a–e | 2:58.7–3:12.5 | ● | Reframed 11b–e to separate the walker and pole. Cuts follow the bass on/off; in 11c he walks away on the hats and keeps the displaced position in subsequent cuts (reviewed 2026-11-16) |
 | 12 B3 build | 12 | 3:12.5–3:20.7 | ● | The mound grows against the sun |
-| 13 Breach | 13 | 3:20.7 | ● | Mouth toward the camera: hooked teeth spiralling down a ridged throat, flesh-lined petals |
+| 13 Breach | 13 | 3:20.7 | ● | Wider breach with headroom. Mouth toward the camera: hooked teeth spiralling down a ridged throat, flesh-lined petals |
 | 14 B4 ride | 14a–f | 3:20.7–3:56.4 | ◑ | Rider height and heading follow the raised body; repeated brace poses are deterministic (reviewed 2026-11-16). 14c (aerial) is plain |
 | 15 B5 storm | 15a–d | 3:56.4–4:15.6 | ● | Wall hits on bar 99; streaks; lightning on the stabs |
 | 16 Eye | 16a–b | 4:15.6–4:21 | ● | The calm cuts in on the bass drop-out and the moons appear |
-| 17 B6 night drum | 17a–e | 4:21–5:02.2 | ◑ | Glowing rings are great (17d). In 17b the circling worm doesn't read at night |
+| 17 B6 night drum | 17a–e | 4:21–5:02.2 | ◑ | Both moons framed at the crest and on the last flight. In 17b the circling worm doesn't read at night |
 | 18 B7 dive | 18 | 5:02.2–5:10.4 | ◑ | Complete body submerges before cut 19 (reviewed 2026-11-16). Could use a closer second angle |
 | 19 Final hits | 19 | 5:10.4–5:14.6 | ◑ | Rings out of the dive site from above. Could hit harder (bigger, brighter on the last hit) |
 | 20 Ring-out | 20 | 5:14.6–5:21.4 | ◑ | Title and fade work; fade now covers grain for true black (reviewed 2026-11-16). The figure is very small |

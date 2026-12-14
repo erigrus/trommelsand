@@ -262,3 +262,7 @@ from overlapping aerial waves and replaced full-width storm stripes with small d
 Fixed changing worm plate counts, mismatched bone seams and hard swaps between sand drifts.
 Authored the four thumper angles as separate cuts at their existing bar boundaries so the motion
 blur shutter respects them. The timeline now reports 58 cuts. The music and other cut times are unchanged.
+
+## 2026-12-14 — Landscape review
+
+Reviewed all 55 midpoints from a097f75 at 384×216 and checked changed shots and the breach transition with SwiftShader. Fixed wind travel, stale pouring ranges, tube orientation and buffer churn, contact shading, title sampling and framing. Kept the music analysis and edit points intact. See [review notes](06-landscape.md).

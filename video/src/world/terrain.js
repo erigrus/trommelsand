@@ -25,6 +25,7 @@ ${DUNE_GLSL}
 ${DISPLACE_GLSL}
 uniform float uDrop;
 uniform vec4 uFeet[${MAX_FEET}];   // x, z, heading, depth (0 = unused)
+uniform vec3 uContact; // grounded walker x, z, scale
 uniform vec3 uNear;                 // near grid: centre x, z, half size it fully covers
 varying vec3 vWorld;
 
@@ -52,7 +53,12 @@ float shadowMarch(vec3 p) {
     float h = q.y - (duneHeight(q.xz) + moundHeight(q.xz));
     res = min(res, 12.0 * h / t);
     if (res < 0.0) break;
-    t *= 1.2;
+    #ifdef MOBILE_GRID
+      t *= 1.42;
+      if (i == 16) break;
+    #else
+      t *= 1.2;
+    #endif
     if (t > 2500.0) break;
   }
   return smoothstep(0.0, 1.0, res);
@@ -131,7 +137,7 @@ void main() {
   vec3 L = uSunDir;
   float sunUp = smoothstep(-0.04, 0.06, L.y);
   float ndl = dot(n, L);
-  float sh = mix(1.0, shadowMarch(p + n * 0.3), uShadow);
+  float sh = sunUp > 0.0 ? mix(1.0, shadowMarch(p + n * 0.3), uShadow) : 1.0;
   vec3 direct = uSunColor * max(ndl, 0.0) * sh * sunUp * 1.9;
   vec3 skyAmb = mix(uHorizon * 0.7, uZenith, clamp(n.y, 0.0, 1.0)) * 0.38 + uAmbient * 0.3;
   vec3 bounce = uSand * uSunColor * sunUp * 0.3 * clamp(1.0 - n.y + 0.2, 0.0, 1.0);
@@ -158,6 +164,18 @@ void main() {
   // night: the ring wave fronts glow
   col += uRingGlow * ringsLift(p.xz);
 
+  // Ground the walker with a soft contact core and a penumbra away from the sun.
+  if (uContact.z > 0.0 && dist < 160.0) {
+    vec2 d = (p.xz - uContact.xy) / uContact.z;
+    vec2 axis = -normalize(L.xz);
+    float len = min(7.0, 1.65 * length(L.xz) / max(L.y, 0.01));
+    float t = clamp(dot(d, axis), 0.0, len);
+    vec2 across = d - axis * t;
+    float width = 0.24 + 0.11 * t;
+    float shade = exp(-dot(across, across) / (width * width)) * (1.0 - 0.65 * t / len);
+    col *= 1.0 - (1.0 - smoothstep(90.0, 160.0, dist))
+         * (0.44 * exp(-dot(d,d) * 6.0) + 0.50 * shade * sh * sunUp);
+  }
   col = applyFog(col, p);
   gl_FragColor = vec4(col, 1.0);
 }
@@ -175,14 +193,15 @@ function grid(size, segs) {
  */
 export class Terrain {
   constructor(scene, { nearSegs = 640, nearSize = 1600, farSegs = 320, farSize = 14000 } = {}) {
+    this.contact = { value: new THREE.Vector3() };
     this.feet = { value: Array.from({ length: MAX_FEET }, () => new THREE.Vector4()) };
     this.near = { value: new THREE.Vector3(0, 0, nearSize / 2 - 2 * (nearSize / nearSegs)) };
     this.levels = [
       { size: nearSize, segs: nearSegs, drop: 0 },
       { size: farSize, segs: farSegs, drop: 2.0 },
     ].map((l) => {
-      const uniforms = { ...U, uCenter: { value: new THREE.Vector2() }, uDrop: { value: l.drop }, uFeet: this.feet, uNear: this.near };
-      const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms });
+      const uniforms = { ...U, uCenter: { value: new THREE.Vector2() }, uDrop: { value: l.drop }, uFeet: this.feet, uContact: this.contact, uNear: this.near };
+      const mat = new THREE.ShaderMaterial({ defines: nearSegs < 640 ? { MOBILE_GRID: 1 } : {}, vertexShader: vert, fragmentShader: frag, uniforms });
       const mesh = new THREE.Mesh(grid(l.size, l.segs), mat);
       mesh.frustumCulled = false;
       scene.add(mesh);

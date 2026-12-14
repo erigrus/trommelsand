@@ -60,11 +60,12 @@ void main() {
     float tw = 0.75 + 0.25 * sin(uTime * 3.0 + hash12(floor(sp)) * 40.0);
     col += vec3(0.9, 0.95, 1.0) * s * tw * uNight * hz;
     vec3 band = normalize(vec3(0.35, 0.55, -0.76));
-    float b = exp(-pow(dot(dir, band) * 4.5, 2.0));
+    float latitude = dot(dir, band) * 4.5;
+    float b = exp(-latitude * latitude);
     float dustLane = fbm(vec2(atan(dir.z, dir.x) * 4.0, dir.y * 6.0));
     col += vec3(0.55, 0.6, 0.85) * b * smoothstep(0.35, 0.8, dustLane) * 0.11 * uNight * hz;
-    col += moon(dir, uMoonDir1, 0.055, vec3(1.0, 0.94, 0.84)) * uNight * 2.2;
-    col += moon(dir, uMoonDir2, 0.03, vec3(0.86, 0.88, 1.0)) * uNight * 2.2;
+    col += moon(dir, uMoonDir1, 0.055, vec3(1.0, 0.94, 0.84)) * uNight * 1.15;
+    col += moon(dir, uMoonDir2, 0.03, vec3(0.86, 0.88, 1.0)) * uNight * 1.15;
   }
 
   if (uStorm > 0.0) col = mix(col, stormDust(dir, 3.0), uStorm * 0.92);

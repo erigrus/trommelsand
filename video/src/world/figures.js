@@ -304,7 +304,12 @@ export class Worm {
     this.radial = radial;
     this.skin = typeof document !== 'undefined' ? wormSkin() : { map: null, bump: null };
     this.mat = figureMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true, map: this.skin.map, bumpMap: this.skin.bump, bumpScale: 1.6, rim: 0.55, rimTint: 1 });
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat);
+    // Allocate the tube topology once. Only the vertex attributes change on a seek.
+    const axis = new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0, 1));
+    const geometry = new THREE.TubeGeometry(axis, segments, radius, radial, false);
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 3), 3));
+    for (const attr of Object.values(geometry.attributes)) attr.setUsage(THREE.DynamicDrawUsage);
+    this.mesh = new THREE.Mesh(geometry, this.mat);
     this.mesh.frustumCulled = false;
     let tseed = 17;
     const tr = () => { tseed = (tseed * 16807) % 2147483647; return tseed / 2147483647; };
@@ -430,28 +435,40 @@ export class Worm {
   /** points: Vector3[] tail -> head; flex: 0..1 ring pulse; open: 0..1 mouth petals. */
   build(points, { flex = 0, open = 1, plates = 32 } = {}) {
     const curve = new THREE.CatmullRomCurve3(points);
-    const geo = new THREE.TubeGeometry(curve, this.segments, this.radius, this.radial, false);
+    const geo = this.mesh.geometry;
+    // Parallel transport from a fixed up reference. TubeGeometry's automatic
+    // least-aligned axis can switch between frames and spin the skin by 90°.
+    const normal = new THREE.Vector3(0, 1, 0);
+    const side = new THREE.Vector3(), tangent = new THREE.Vector3();
     const pos = geo.attributes.position, uvs = geo.attributes.uv;
     // Keep plate layout attached to the body as the spline stretches.
     // ring coordinate: plates of uneven length (monotonic warp of u * rings)
     const ringAt = (u) => { const x = u * plates; return x + 0.16 * Math.sin(x * 0.53 + 1.0) + 0.09 * Math.sin(x * 1.31 + 2.0); };
     const end = ringAt(1);
     const h = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
-    const colors = new Float32Array(pos.count * 3);
+    const colors = geo.attributes.color.array;
     const plate = new THREE.Color(0xc8b09a), groove = new THREE.Color(0x4a3428), dust = new THREE.Color(0xf0dcc0), belly = new THREE.Color(0x8a6a54);
     const c = new THREE.Color();
     const centre = new THREE.Vector3();
     for (let i = 0; i <= this.segments; i++) {
       const u = i / this.segments;
       curve.getPointAt(u, centre);
+      curve.getTangentAt(u, tangent);
+      side.crossVectors(tangent, normal);
+      if (side.lengthSq() < 1e-10) side.set(1, 0, 0).cross(tangent);
+      side.normalize();
+      normal.crossVectors(side, tangent);
       const taper = Math.min(1, 0.25 + u * 3.5) * (1 + 0.04 * smoothstep(0.94, 1, u));
       const rc = ringAt(u), ring = Math.floor(rc), seg = rc - ring;
       const lipH = 0.045 + 0.05 * h(ring), deep = 0.03 + 0.035 * h(ring + 50), ph = h(ring + 100) * 6.28;
       const tint = 0.85 + 0.25 * h(ring + 200);
       for (let j = 0; j <= this.radial; j++) {
         const k = i * (this.radial + 1) + j;
-        const dx = pos.getX(k) - centre.x, dy = pos.getY(k) - centre.y, dz = pos.getZ(k) - centre.z;
         const ang = (j / this.radial) * Math.PI * 2;
+        const cs = -Math.cos(ang) * this.radius, sn = Math.sin(ang) * this.radius;
+        const dx = cs * normal.x + sn * side.x;
+        const dy = cs * normal.y + sn * side.y;
+        const dz = cs * normal.z + sn * side.z;
         const up = dy / this.radius; // -1 .. 1
         const back = 0.5 + 0.5 * Math.min(1, Math.max(0, (up + 0.4) / 0.9));    // armour on the back, softer belly
         // overlapping plates: the lip varies per plate and around it; a groove at the seam
@@ -472,7 +489,7 @@ export class Worm {
         c.toArray(colors, k * 3);
       }
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    pos.needsUpdate = uvs.needsUpdate = geo.attributes.color.needsUpdate = true;
     geo.computeVertexNormals();
     const normals = geo.attributes.normal;
     const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -484,8 +501,7 @@ export class Worm {
     }
     // one texture repeat per armour plate, so the painted lip/seam sits on the geometric one
     if (this.skin.map) { this.skin.map.repeat.set(end, 6); this.skin.bump.repeat.set(end, 6); }
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = geo;
+    geo.computeBoundingSphere();
     const head = curve.getPointAt(1), dir = curve.getTangentAt(1);
     this.mouth.position.copy(head);
     this.mouth.lookAt(head.clone().add(dir));
