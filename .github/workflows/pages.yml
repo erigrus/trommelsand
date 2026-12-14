@@ -36,7 +36,7 @@ jobs:
       - name: Check out the reviewed cut
         uses: actions/checkout@v4
         with:
-          ref: 88f038f386c3cf1504ba0f40aa2194160e261cd8
+          ref: 0c1b99a00b9cdd9992066659f433acb2e0a7a9c1
           path: review-source
           persist-credentials: false
       - name: Build the review alongside the original
