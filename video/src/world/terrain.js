@@ -29,7 +29,7 @@ uniform vec3 uContact; // grounded walker x, z, scale
 uniform vec3 uNear;                 // near grid: centre x, z, half size it fully covers
 varying vec3 vWorld;
 
-// Footprints: an oval dent with a small pushed-up rim.
+// A broad toe and a narrower heel, with a low ridge of displaced sand.
 float footHeight(vec2 p) {
   float h = 0.0;
   for (int i = 0; i < ${MAX_FEET}; i++) {
@@ -38,9 +38,11 @@ float footHeight(vec2 p) {
     vec2 d = p - f.xy;
     if (dot(d, d) > 1.0) continue;
     float c = cos(f.z), s = sin(f.z);
-    vec2 l = vec2(c * d.x - s * d.y, s * d.x + c * d.y) / vec2(0.13, 0.3);
-    float r = dot(l, l);
-    h += f.w * (-0.08 * exp(-r * 2.2) + 0.03 * exp(-(r - 1.4) * (r - 1.4) * 3.0));
+    vec2 l = vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+    vec2 toe = (l + vec2(0.0, 0.072)) / vec2(0.097, 0.15);
+    vec2 heel = (l - vec2(0.0, 0.119)) / vec2(0.076, 0.091);
+    float r = min(dot(toe, toe), dot(heel, heel));
+    h += f.w * (-0.052 * exp(-r * 1.45) + 0.012 * exp(-pow(abs(r - 1.5), 2.0) * 2.0));
   }
   return h;
 }
@@ -147,6 +149,8 @@ void main() {
   vec3 sheen = uSunColor * fres * (0.2 + 1.4 * back) * sh * sunUp;
   vec3 col = alb * (direct + (skyAmb + bounce) * ao) + alb * sheen * 0.8;
 
+  if (near && uFeet[0].w > 0.0) col *= 1.0 - 0.49 * smoothstep(0.0, 0.055, -footHeight(p.xz));
+
   // glints: sparse grains that mirror the sun toward the camera, flicker on cymbals
   if (dist < 140.0) {
     vec2 gc = floor(p.xz * 6.0);
@@ -163,6 +167,18 @@ void main() {
 
   // night: the ring wave fronts glow
   col += uRingGlow * ringsLift(p.xz);
+
+  // Slumping sand streams down the funnel, losing skylight with depth.
+  if (uMounds[0].z < 0.0) {
+    vec2 delta = p.xz - uMounds[0].xy;
+    float radius = max(0.1, length(delta));
+    float depth = -moundHeight(p.xz);
+    float sand = fbm(delta / radius * 39.0 + vec2(radius * 0.08 + uTime * 1.5));
+    float rim = smoothstep(0.2, 5.0, -depth);
+    col += vec3(0.032, 0.017, 0.009) * rim * (0.32 + sand);
+    col *= 1.0 - 0.97 * smoothstep(0.0, 50.0, depth);
+    col *= 1.0 + (sand - 0.5) * 0.8 * smoothstep(0.0, 15.0, abs(depth));
+  }
 
   // Ground the walker with a soft contact core and a penumbra away from the sun.
   if (uContact.z > 0.0 && dist < 160.0) {
@@ -195,7 +211,9 @@ export class Terrain {
   constructor(scene, { nearSegs = 640, nearSize = 1600, farSegs = 320, farSize = 14000 } = {}) {
     this.contact = { value: new THREE.Vector3() };
     this.feet = { value: Array.from({ length: MAX_FEET }, () => new THREE.Vector4()) };
-    this.near = { value: new THREE.Vector3(0, 0, nearSize / 2 - 2 * (nearSize / nearSegs)) };
+    // Overlap by two *coarse* cells. A narrow fine-grid margin exposed
+    // slivers of sky where the two levels disagreed at grazing angles.
+    this.near = { value: new THREE.Vector3(0, 0, nearSize / 2 - 2 * (farSize / farSegs)) };
     this.levels = [
       { size: nearSize, segs: nearSegs, drop: 0 },
       { size: farSize, segs: farSegs, drop: 2.0 },

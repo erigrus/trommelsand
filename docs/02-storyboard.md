@@ -29,7 +29,7 @@ footage, logos, characters or names.
 | **Cymbals / hats** (`hits.hat`, `high`) | Glints on the sand, faster ripples in the 175 BPM part |
 | **Every beat** | From bar 57 the thumper slams on each beat and every slam sends out a ring. In 05c, sand pours over the crest on each beat. |
 | **Guitar body** (`mid`) | Wind strength: how much sand blows off the crests, how hard the cloak flutters |
-| **Hard stops** (`events.stops`) | Freeze frame. In the storm they are lightning; at 4:43 a blackout, followed by the biggest ring. |
+| **Hard stops** (`events.stops`) | Freeze frame. In the storm the flashes follow the attacks around these rests. At 4:43 the image goes black before the biggest ring. |
 | **Bass out** (`events.bass_out`) | The mound freezes and the walker moves instead (2:58–3:12). At 4:17.6 the storm stops dead, which opens the night. |
 | **Section edges** | 0:17.4 sunrise + giant ring · 1:30.6 (bar 40) the haze clears and every crest streams · 2:09.5 thumper · 2:50.5 grains drop · 3:20.7 breach · 3:56.4 storm wall hits · 4:17.6 calm · 4:43.2 blackout |
 
@@ -87,8 +87,7 @@ the skeleton (→ 06). Cymbals make the crests glitter; snares throw plumes of s
 At the end of A2 (bar 29) the camera, high above, finds a **giant worm skeleton** half buried in
 a trough ahead of him. In A3 he walks through it: under arching ribs (some snapped, some
 missing, sand drifted against their roots) in the haze, while light flickers between the bones;
-sand pours through the vertebrae on each beat; he passes beneath the ring of teeth at the skull
-and stops to wait. **Bar 40** (the cymbals crash back in) is a wind blast that tears the drifts off
+sand skims the ground at the rib roots. He stops in front of the ring of teeth. **Bar 40** (the cymbals crash back in) is a wind blast that tears the drifts off
 the bones and a crane reveals the whole skeleton. Then he walks out through the jaws.
 This is the setup for part B: what he is about to call with the thumper is the living version.
 
@@ -113,7 +112,7 @@ and suspended grains drift past the lens. Total hush.
 **10 · 2:50.5 – 2:58.7 · bars 75–77 · B1 new riff, no bass**
 On the downbeat of bar 75 the hanging grains drop all at once. Time-lapse: the sun
 races down to late afternoon and the shadows stretch long. Fine ripples skitter across the sand
-in time with the double-time (175 BPM) hats.
+in time with the double-time (175 BPM) hats. The camera shudders on both attacks at 2:55.
 
 **11 · 2:58.7 – 3:12.5 · bars 78–82 · B2 "Approach"** (stop-and-go)
 The ground heaves only while the bass plays (3:00.7, 3:06.8, 3:10.8): the mound
@@ -136,8 +135,8 @@ send rings out from the wake. The micro-stop at 3:34.5 is a 0.2 s freeze frame.
 
 **15 · 3:56.4 – 4:15.6 · bars 99–105 · B5 "Storm"** (heavy, half-time)
 A wall of storm swallows the frame: rust-brown, low visibility, sand streaming
-sideways. The hard stabs at 4:00.9, 4:01.6 and 4:11.9 become static-electric
-lightning flashes that light up the worm's outline in the storm for a moment.
+sideways. Lightning follows the attacks on either side of the short silences.
+The camera tracks broadside and closes on the rider as the worm rears.
 
 **16 · 4:15.6 – 4:20.9 · bars 106–107 · Eye of the storm** (bass out 4:17.6–4:20.9)
 Sudden calm, with storm walls circling. The sky opens to night and **two moons**.
@@ -151,8 +150,7 @@ banks every 2 bars. The stop at 4:43.2 is a 0.4 s blackout that comes back with 
 biggest ring of the video.
 
 **18 · 5:02.2 – 5:10.4 · bars 123–125 · B7 sustained chords**
-Dawn bleeds into the night sky. In slow motion the worm dives back into the sand and
-throws up a huge curtain of sand.
+Dawn bleeds into the night sky. The head enters a fixed funnel. Each plate follows the same bend as the camera rises to look down the shaft.
 
 **19 · 5:10.4 – 5:14.6 · bars 126–127 · final hits**
 Straight down over the place where the worm dived. Each final hit throws a bigger ring out of
@@ -194,12 +192,12 @@ light indigo gold    bright gold      hazy gold       white noon      dusty  hus
 | 05c | 0:56.2 | 25 | 9.1 s | Over the edge: down a slip face, sand avalanching on every beat |
 | 05d | 1:05.4 | 29 | 9.1 s | From above: a giant skeleton in the dunes ahead, kicks fall like rain |
 | 06a | 1:14.5 | 33 | 6.8 s | Under the ribs in the haze; light flickers through the bones |
-| 06b | 1:21.3 | 36 | 2.3 s | Sand pours through the vertebrae on every beat |
+| 06b | 1:21.3 | 36 | 2.3 s | Wind sweeps sand along the roots of the ribs |
 | 06c | 1:23.6 | 37 | 4.6 s | Beneath the jaw: the walker under a ring of teeth |
 | 06d | 1:28.2 | 39 | 2.3 s | He stops and waits in the haze |
 | 06e | 1:30.5 | 40 | 9.1 s | Bar 40: wind tears the sand off the bones; the whole skeleton revealed |
 | 06f | 1:39.7 | 44 | 9.1 s | He walks out of the jaws, the skeleton behind him |
-| 06g | 1:48.8 | 48 | 2.3 s | Fill: dive onto a crest |
+| 06g | 1:48.8 | 48 | 2.3 s | Through the jaw: follow his steps into the open desert |
 | 07a | 1:51.1 | 49 | 9.1 s | Heat: across the basin on a long lens, rings run over the hardpan |
 | 07b | 2:00.2 | 53 | 9.2 s | Tracking the walker, who stops on the fill |
 | 07c | 2:09.4 | 57 | 9.1 s | Bar 57: the thumper goes in and slams every beat |
@@ -208,7 +206,7 @@ light indigo gold    bright gold      hazy gold       white noon      dusty  hus
 | 07f | 2:23.1 | 63 | 2.3 s | The impact travels across the basin |
 | 07g | 2:25.4 | 64 | 2.3 s | Grains lift from the cracked sand |
 | 08a | 2:27.7 | 65 | 9.1 s | Colour drains; far away a mound moves |
-| 08b | 2:36.8 | 69 | 9.2 s | The mound on a long lens, sand sliding off it |
+| 08b | 2:36.8 | 69 | 9.2 s | A clean long-lens silhouette of the moving mound |
 | 09 | 2:46.0 | 73 | 4.5 s | Break: the drums stop, the grains hang in the air |
 | 10 | 2:50.4 | 75 | 8.2 s | Grains drop on the downbeat; time-lapse to late afternoon |
 | 11a | 2:58.7 | 78 | 2.8 s | Walker listening, very still |
@@ -235,8 +233,8 @@ light indigo gold    bright gold      hazy gold       white noon      dusty  hus
 | 17c | 4:42.9 | 116 | 2.7 s | Stop: blackout, then the biggest ring of all |
 | 17d | 4:45.7 | 117 | 8.2 s | High above: the whole dune sea pulses with light |
 | 17e | 4:53.9 | 120 | 8.2 s | Climax: flying toward the moons |
-| 18 | 5:02.1 | 123 | 8.2 s | Dawn bleeds in; the worm dives in slow motion |
-| 19 | 5:10.3 | 126 | 4.3 s | Final hits: from above, each hit throws a giant ring out of the dive site |
+| 18 | 5:02.1 | 123 | 8.2 s | Dawn: the worm threads head first into a sand funnel |
+| 19 | 5:10.3 | 126 | 4.3 s | Final hits: the funnel closes in expanding rings |
 | 20 | 5:14.6 | 127 | 6.8 s | Ring-out: dawn, a lone figure, the title, fade |
 
 ### Changes from the first storyboard

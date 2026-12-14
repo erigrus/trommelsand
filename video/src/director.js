@@ -200,7 +200,12 @@ export class Director {
     const cam = this.camera;
 
     // lens punch on kicks + smooth rumble (rotation, not jitter)
-    const punch = Math.min(1, m.envelope('kick', ctx.t, 0.09)) * ctx.punch;
+    // Ease into the lens movement rather than stepping the field of view.
+    let punch = 0;
+    for (const { age, w } of m.recentHits('kick', ctx.t, 0.55)) {
+      punch += w * (1 - Math.exp(-age * 42)) * Math.exp(-age * 10);
+    }
+    punch = Math.min(1, punch) * ctx.punch;
     if (punch > 0) { cam.fov *= 1 - 0.03 * punch; cam.updateProjectionMatrix(); }
     if (ctx.shake > 0) {
       const a = THREE.MathUtils.degToRad(ctx.shake);
@@ -320,7 +325,7 @@ export class Director {
       const y = w.y ?? this.terrain.drawnHeight(w.x, w.z);
       if (this.rigged) {
         this.rigged.place(w.x, w.z, w.heading, w.step ?? 0, { y, scale: w.scale ?? 1, brace: w.brace ?? 0, t: ctx.sim,
-          walk: w.walk, carry: !!w.carry, wind: ctx.wind, windStrength: clamp(wlen / 14) + ctx.snareEnv * 0.25 });
+          walk: w.walk, riding: w.riding, carry: !!w.carry, wind: ctx.wind, windStrength: clamp(wlen / 14) + ctx.snareEnv * 0.25 });
       } else {
         this.walker.place(w.x, w.z, w.heading, w.step ?? 0, { y, scale: w.scale ?? 1, brace: w.brace ?? 0, t: ctx.sim,
           wind: { dir: [ctx.wind[0] / wlen, ctx.wind[1] / wlen], strength: clamp(wlen / 12) } });

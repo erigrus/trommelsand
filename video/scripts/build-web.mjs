@@ -1,5 +1,5 @@
 // Static web build of the preview player (for hosting it as a web page, e.g. on a phone).
-//   npm run build:web   ->  dist/  (index.html with relative paths, assets/ with fixed names)
+//   npm run build:web   ->  dist/  (index.html with relative paths, versioned JS bundle for repeat screenings)
 //   dist/page.html is the same page without <html>/<head>/<body> wrappers, for hosts
 //   that add their own document skeleton (the claude.ai artifact preview).
 //   dist/models/*.json: the downloaded models as glTF JSON, for hosts that don't serve .glb.
@@ -16,7 +16,7 @@ await build({
   logLevel: 'warn',
   build: {
     outDir, emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0,
-    rollupOptions: { output: { entryFileNames: 'assets/app.js', assetFileNames: 'assets/[name][extname]' } },
+    rollupOptions: { output: { entryFileNames: 'assets/app-[hash].js', assetFileNames: 'assets/[name][extname]' } },
   },
 });
 

@@ -266,3 +266,7 @@ blur shutter respects them. The timeline now reports 58 cuts. The music and othe
 ## 2026-12-14 — Landscape review
 
 Reviewed all 55 midpoints from a097f75 at 384×216 and checked changed shots and the breach transition with SwiftShader. Fixed wind travel, stale pouring ranges, tube orientation and buffer churn, contact shading, title sampling and framing. Kept the music analysis and edit points intact. See [review notes](06-landscape.md).
+
+## 2026-12-14 — Second screening
+
+Implemented the review notes against 0c1b99a. Measured the double hit and storm accents using spectral flux, rebuilt the jaw crossing, changed 06g to a follow shot, grounded the rider and replaced the sinking arc with a fixed funnel. See [motion and continuity](07-motion.md).

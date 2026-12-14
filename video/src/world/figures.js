@@ -433,7 +433,7 @@ export class Worm {
   }
 
   /** points: Vector3[] tail -> head; flex: 0..1 ring pulse; open: 0..1 mouth petals. */
-  build(points, { flex = 0, open = 1, plates = 32 } = {}) {
+  build(points, { flex = 0, open = 1, plates = 32, saddle = null, pointedTail = false } = {}) {
     const curve = new THREE.CatmullRomCurve3(points);
     const geo = this.mesh.geometry;
     // Parallel transport from a fixed up reference. TubeGeometry's automatic
@@ -458,7 +458,7 @@ export class Worm {
       if (side.lengthSq() < 1e-10) side.set(1, 0, 0).cross(tangent);
       side.normalize();
       normal.crossVectors(side, tangent);
-      const taper = Math.min(1, 0.25 + u * 3.5) * (1 + 0.04 * smoothstep(0.94, 1, u));
+      const taper = (pointedTail ? 0.012 + 0.988 * Math.sqrt(smoothstep(0, 0.3, u)) : Math.min(1, 0.25 + u * 3.5)) * (1 + 0.04 * smoothstep(0.94, 1, u));
       const rc = ringAt(u), ring = Math.floor(rc), seg = rc - ring;
       const lipH = 0.045 + 0.05 * h(ring), deep = 0.03 + 0.035 * h(ring + 50), ph = h(ring + 100) * 6.28;
       const tint = 0.85 + 0.25 * h(ring + 200);
@@ -478,7 +478,15 @@ export class Worm {
         // lumps and long creases
         plateR *= 1 + 0.022 * Math.sin(ang * 5 + u * 17 + ph) + 0.012 * Math.sin(ang * 11 + u * 41) + 0.008 * Math.sin(ang * 23 + rc * 2);
         const s = taper * plateR;
-        pos.setXYZ(k, centre.x + dx * s, centre.y + dy * s, centre.z + dz * s);
+        const x = centre.x + dx * s, z = centre.z + dz * s;
+        let y = centre.y + dy * s;
+        // A broad, load-bearing plate blends into the neighbouring scales.
+        // Include adjacent triangles on the coarser phone mesh as well.
+        if (saddle && Math.abs(u - 0.84) < 0.1) {
+          const d2 = (x - saddle.x) ** 2 + (y - saddle.y) ** 2 + (z - saddle.z) ** 2;
+          y += (saddle.y - y) * (1 - smoothstep(25, 100, d2));
+        }
+        pos.setXYZ(k, x, y, z);
         // skin texture follows the plates
         uvs.setX(k, rc / end);
         const g = Math.exp(-Math.pow((1 - seg) * 7, 2));

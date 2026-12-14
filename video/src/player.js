@@ -18,7 +18,7 @@ export async function startPreview({ director, music, canvas, song, params }) {
   const shots = $('shots'), res = $('res'), hud = $('hud');
   const audio = new Audio();
   const start = Math.min(music.duration, Math.max(0, Number(params.get('t')) || 0));
-  let dirty = true, hideTimer, lastFrame = -1, lastTick, fps = music.fps;
+  let dirty = true, hideTimer, lastTime = -1, lastTick, fps = music.fps;
   const message = text => {
     $('loadmsg').textContent = text;
     $('loading').hidden = !text;
@@ -117,14 +117,14 @@ export async function startPreview({ director, music, canvas, song, params }) {
     reveal();
   });
 
-  // One render per film frame at most, always driven by the audio clock.
+  // Follow the display refresh while playing. Quantizing to 25 fps before
+  // sampling on 60 Hz panels produced alternating two- and three-tick holds.
   function loop(now) {
     requestAnimationFrame(loop);
     const t = audio.currentTime;
-    const frame = Math.floor(t * music.fps);
-    if (!dirty && lastFrame === frame) return;
+    if (!dirty && lastTime === t) return;
     dirty = false;
-    lastFrame = frame;
+    lastTime = t;
     director.render(t);
     const shot = director.shotAt(t);
     if ($('shot').textContent !== shot.id) {

@@ -1,3 +1,4 @@
+import { accent, doubleHit, stormHits } from './core/accents.js';
 import * as THREE from 'three';
 import { duneHeight } from './world/terrain-fn.js';
 import { clamp, lerp, smoothstep, easeOutCubic, hash1 } from './core/util.js';
@@ -28,59 +29,28 @@ export function buildShots(m) {
   const cuts = [];
   const cut = (id, name, start, frame, init) => cuts.push({ id, name, start, frame, init });
 
-  // ---- walking: a footfall on every kick, but the body moves continuously -----
-  // Progress is an integer at each hit (0 at the first after `from`), linear in
-  // between, then averaged over ~0.7 s so the walker never surges. Cameras follow
-  // an even smoother, slightly lagging anchor so they don't lock onto each step.
+  // Keep the cadence on the beat grid even during double kicks. The
+  // extra hits still launch a wave at the position of the planted foot.
   const STEP = 0.75;
-  const rawSteps = (t, from, kind = 'kick') => {
-    if (t <= from) return 0;
-    const h = m.hits[kind];
-    const i0 = m.hitCount(kind, from), i1 = m.hitCount(kind, t);
-    if (i1 <= i0) return 0;
-    const tPrev = h[i1 - 1][0];
-    const tNext = i1 < h.length ? h[i1][0] : tPrev + 0.6;
-    return i1 - i0 - 1 + clamp((t - tPrev) / clamp(tNext - tPrev, 0.12, 1.1));
+  const walking = (t, from) => {
+    const elapsed = Math.max(0, t - from);
+    const period = 60 / m.bpmAt(from);
+    return { step: elapsed / period, walk: smoothstep(0, period * 0.6, elapsed) };
   };
-  const steps = (t, from, kind = 'kick', win = 0.7) => {
-    let sum = 0;
-    for (let k = -3; k <= 3; k++) sum += rawSteps(t + (k / 6) * win, from, kind);
-    return sum / 7;
-  };
-  const walker = (path, t, from, s0 = 0, extra = {}) => {
-    const st = steps(t, from);
-    const speed = (steps(t + 0.15, from) - steps(t - 0.15, from)) / 0.3;
-    const p = path(s0 + st * STEP);
-    return { x: p.x, z: p.z, heading: p.heading, step: st, walk: clamp(speed / 1.2), ...extra };
-  };
-  /** Smooth, lagging ground point that follows the walker (camera anchor). */
-  const follow = (path, t, from, s0 = 0) => {
-    let sum = 0;
-    for (let k = 0; k < 8; k++) sum += steps(t - 0.2 - k * 0.2, from, 'kick', 1.0);
-    const p = path(s0 + (sum / 8) * STEP);
-    return onGround(p.x, p.z);
-  };
-  const footAt = (path, hit, from, s0 = 0) => {
-    const k = hit.i - m.hitCount('kick', from);
-    const p = path(s0 + k * STEP);
-    const side = k % 2 ? 0.13 : -0.13;
-    return [p.x - p.dir[1] * side, p.z + p.dir[0] * side, p.heading];
-  };
-  const footprints = (path, t, from, s0 = 0) => {
-    const i1 = m.hitCount('kick', t), i0 = m.hitCount('kick', from);
-    const out = [];
-    for (let i = Math.max(i0, i1 - 24); i < i1; i++) out.push([...footAt(path, { i }, from, s0), 1]);
-    return out;
-  };
-  /** A walker on `path` with footprints and a booming ring per footfall. */
   const walkOn = (c, path, from, s0 = 0, { ring = 1.2, extra = {} } = {}) => {
-    const w = walker(path, c.t, from, s0, extra);
-    c.walker = w;
-    c.feet = footprints(path, c.t, from, s0);
-    c.rings = (h) => (h.t >= from ? (() => { const f = footAt(path, h, from, s0); return [f[0], f[1], h.w * ring]; })() : null);
-    const W = onGround(w.x, w.z);
-    const fwd = V(-Math.sin(w.heading), 0, -Math.cos(w.heading));
-    return { w, W, fwd, A: follow(path, c.t, from, s0) };
+    const at = distance => path(s0 + distance);
+    const motion = walking(c.t, from);
+    const p = at(motion.step * STEP);
+    c.walker = { x: p.x, z: p.z, heading: p.heading, ...motion, ...extra };
+    c.feet = tracks(at, motion.step);
+    c.rings = h => {
+      if (h.t < from) return null;
+      const foot = printAt(at, Math.floor(walking(h.t, from).step));
+      return [foot[0], foot[1], h.w * ring];
+    };
+    const fwd = V(p.dir[0], 0, p.dir[1]);
+    const anchor = at(walking(c.t - 0.5, from).step * STEP);
+    return { W: onGround(p.x, p.z), fwd, A: onGround(anchor.x, anchor.z) };
   };
   /** Path through ground points [[x, z], ...] by arc length -> { x, z, heading, dir }. */
   const polyPath = (pts) => {
@@ -106,12 +76,33 @@ export function buildShots(m) {
     return ph < 0.8 ? easeOutCubic(ph / 0.8) : 1 - easeIn((ph - 0.8) / 0.2);
   };
 
-  // ---- lightning on the storm stabs ----------------------------------------
-  const lightning = (t, extra = []) => {
-    let f = 0;
-    for (const [a] of m.events.stops) if (a > 236 && a < 256) f = Math.max(f, since(t, a - 0.02, 0.09) + 0.6 * since(t, a + 0.11, 0.07));
-    for (const a of extra) f = Math.max(f, since(t, a, 0.12));
-    return f;
+  const lightning = t => accent(t, stormHits, m.fps, 0.095);
+
+  // Travel at a continuous cadence through a sequence of cuts. Integrating a
+  // smooth velocity ramp lets the last foot settle without a sudden stop.
+  const stride = (from, to, count, ramp = 0.48) => {
+    const duration = to - from;
+    const rate = count / (duration - ramp);
+    const edge = x => ramp * (x ** 3 - 0.5 * x ** 4);
+    return t => {
+      const dt = clamp(t - from, 0, duration);
+      const time = dt < ramp ? edge(dt / ramp)
+        : dt > duration - ramp ? duration - ramp - edge((duration - dt) / ramp)
+        : dt - ramp / 2;
+      return { step: rate * time, walk: smoothstep(0, ramp, Math.min(dt, duration - dt)) };
+    };
+  };
+  const printAt = (path, i) => {
+    const p = path(i * STEP);
+    const side = i % 2 ? 0.13 : -0.13;
+    return [p.x - p.dir[1] * side, p.z + p.dir[0] * side, p.heading, 1];
+  };
+  const tracks = (path, step) => {
+    const prints = [];
+    for (let i = Math.max(0, Math.floor(step) - 23); i <= step; i++) {
+      prints.push(printAt(path, i));
+    }
+    return prints;
   };
 
   // ---- places ------------------------------------------------------------------
@@ -176,10 +167,10 @@ export function buildShots(m) {
 
   // ====================== BAR 8: THE BAND COMES IN =============================
   cut('03', 'Bar 8: sunrise, and his first step sends a giant ring across the desert', B(8), (c) => {
-    const { W } = walkOn(c, RIDGE, WALK_FROM, 0, { extra: { carry: true } });
+    walkOn(c, RIDGE, WALK_FROM, 0, { ring: 1.3, extra: { carry: true } });
     const first = m.hitCount('kick', B(8));
-    const f0 = footAt(RIDGE, { i: first }, WALK_FROM);
-    c.rings = (h) => (h.i === first ? [f0[0], f0[1], 3.0] : h.t >= WALK_FROM ? (() => { const f = footAt(RIDGE, h, WALK_FROM); return [f[0], f[1], h.w * 1.3]; })() : null);
+    const wave = c.rings;
+    c.rings = h => h.i === first ? [...printAt(RIDGE, 0).slice(0, 2), 3] : wave(h);
     c.ringShape = [120, 9, 2.2, 0.3];
     c.ringLife = 7;
     const u = easeInOut(c.u);
@@ -188,7 +179,6 @@ export function buildShots(m) {
     c.post.flash = 0.5 * since(c.t, m.barTime(8), 0.25);
     c.shake = 0.6 * since(c.t, m.barTime(8), 1.6) + c.kickEnv * 0.1;
     c.drift = { uGust: 1.2 + c.snareEnv };
-    void W;
   });
 
   // ========================= A1: first steps (bars 10-16) ======================
@@ -302,9 +292,9 @@ export function buildShots(m) {
     ctx.director.skel.build({ spine, sink: 7, radius: 24 });
     spinePath = polyPath(spine);
     const midP = spinePath(150);
-    let len = 0;
-    for (let i = 1; i < spine.length; i++) len += Math.hypot(spine[i][0] - spine[i - 1][0], spine[i][1] - spine[i - 1][1]);
-    SK = { mid: onGround(midP.x, midP.z), len };
+    const { position, dir } = ctx.director.skel.skull;
+    const horizontal = dir.clone().setY(0).normalize();
+    SK = { mid: onGround(midP.x, midP.z), jaw: { x: position.x, z: position.z, dir: [horizontal.x, horizontal.z] } };
   });
 
   // ===================== A3: inside the skeleton (bars 33-48) ==================
@@ -318,39 +308,58 @@ export function buildShots(m) {
     c.rays = { strength: 1.1 };
     c.drift = { uGust: 0.3 };
   });
-  cut('06b', 'Sand pours through the vertebrae on every beat', B(36), (c) => {
+  cut('06b', 'Wind sweeps sand along the roots of the ribs', B(36), (c) => {
     skeletonOn(c);
     const p = spinePath(95), q = spinePath(115);
-    const P = onGround(p.x, p.z);
-    const pos = P.clone().add(V(-19, 0, 6));
+    const pos = V(p.x - 19, 0, p.z + 6 - 2 * c.u);
     pos.y = clear(pos.x, pos.z, 4, 5);
-    const target = onGround(q.x, q.z, 8);
+    const target = onGround(q.x, q.z, 5);
     aim(c.camera, sightline(pos, target, 1), target, 38);
-    const curve = [];
-    for (let i = 0; i < 16; i++) { const r = spinePath(80 + i * 3); curve.push([r.x, duneHeight(r.x, r.z) + 9, r.z, 2.5]); }
-    c.pour = { curve, uOpacity: 0.18 + 0.58 * beatEnv(c.t, 0.4), uSize: 0.22 };
-    c.ringShape = [10, 1, 0.15, 1];
+    c.dust = { uBox: [65, 0.55, 65], uSize: 0.028, uOpacity: 0.48, uGust: 0.06 * beatEnv(c.t) };
+    c.drift = null;
   });
+
+  // One continuous path through the jaw. Even in the wide cut the same
+  // footprints remain in world space while he stands still.
+  const approachJaw = stride(B(37), B(39), 8);
+  const leaveJaw = stride(B(44), B(49), 20);
+  const jawPath = distance => {
+    const { x, z, dir } = SK.jaw;
+    return { x: x + dir[0] * (distance - 17), z: z + dir[1] * (distance - 17),
+      heading: Math.atan2(-dir[0], -dir[1]), dir };
+  };
+  const jawStep = t => approachJaw(t).step + leaveJaw(t).step;
+  const crossJaw = c => {
+    const step = jawStep(c.t), p = jawPath(step * STEP);
+    const turn = smoothstep(B(39) - 0.45, B(39) + 1, c.t) * (1 - smoothstep(B(44) - 1, B(44), c.t));
+    c.walker = { x: p.x, z: p.z, heading: p.heading + 0.55 * turn, carry: true,
+      walk: approachJaw(c.t).walk + leaveJaw(c.t).walk, step, brace: turn * 0.5 * smoothstep(B(40), B(40) + 1, c.t) };
+    c.feet = tracks(jawPath, step);
+    c.rings = h => {
+      if (h.t < B(37) || (h.t >= B(39) && h.t < B(44))) return null;
+      const hit = jawPath(jawStep(h.t) * STEP);
+      return [hit.x, hit.z, h.w];
+    };
+    return onGround(p.x, p.z);
+  };
   cut('06c', 'Beneath the jaw: the walker under a ring of teeth', B(37), (c) => {
     skeletonOn(c);
-    const { W, A } = walkOn(c, spinePath, B(37), 270, { ring: 0.9, extra: { carry: true } });
+    const W = crossJaw(c);
     const sk = c.director.skel.skull;
-    const cp = A.clone().add(V(-5 + c.u * 3, 0, 9));
+    const cp = W.clone().add(V(-5 + c.u * 3, 0, 16));
     cp.y = duneHeight(cp.x, cp.z) + 0.7;
-    aim(c.camera, cp, sk.position.clone().lerp(W, 0.35).add(V(0, 6, 0)), 46);
+    aim(c.camera, cp, sk.position.clone().lerp(W, 0.44).add(V(0, 1.6, 0)), 61);
     c.ringShape = [14, 1.2, 0.25, 1.0];
     c.rays = { strength: 1.0 };
   });
   cut('06d', 'He stops and waits in the haze', B(39), (c) => {
     skeletonOn(c);
-    const p = spinePath(300);
-    c.walker = { x: p.x, z: p.z, heading: p.heading + 0.6, step: 0, walk: 0, carry: true };
-    const W = onGround(p.x, p.z);
-    const fwd = V(-Math.sin(p.heading), 0, -Math.cos(p.heading));
-    const cp = W.clone().addScaledVector(fwd, -(34 - c.local * 2)).add(V(6, 0, 0));
+    const W = crossJaw(c);
+    const fwd = V(SK.jaw.dir[0], 0, SK.jaw.dir[1]);
+    const cp = W.clone().addScaledVector(fwd, -(10 - c.local * 0.45)).add(V(3, 0, 0));
     cp.y = clear(cp.x, cp.z, 1.6, 6);
     sightline(cp, W.clone().add(V(0, 1.2, 0)));   // the trough has humps: keep him in view
-    aim(c.camera, cp, W.clone().add(V(0, 5, 0)), 32);
+    aim(c.camera, cp, W.clone().add(V(0, 0.78, 0)), 33);
     c.drift = { uGust: 0.2 };
   });
   // bar 40: the cymbals crash back in, the wind tears the sand off the bones
@@ -358,14 +367,11 @@ export function buildShots(m) {
     skeletonOn(c, 1 - 0.7 * smoothstep(B(40), B(40) + 4, c.t));
     const mid = SK.mid;
     const u = easeOutCubic(c.u);
-    const p = spinePath(300);
-    c.walker = { x: p.x, z: p.z, heading: p.heading + 0.6, step: 0, walk: 0, carry: true, brace: 0.6 };
+    crossJaw(c);
     aim(c.camera, mid.clone().add(V(-150 - 160 * u, 30 + 140 * u, 110 + 120 * u)), mid.clone().add(V(0, 10, -40)), 44);
     c.post.flash = 0.35 * since(c.t, m.barTime(40), 0.3);
     c.drift = { uGust: 1.0 + 2.2 * since(c.t, m.barTime(40), 2.5) + c.snareEnv, uOpacity: 0.75, uSize: 0.4 };
-    const curve = [];
-    for (let i = 0; i < 16; i++) { const r = spinePath(20 + i * 18); curve.push([r.x, duneHeight(r.x, r.z) + 14, r.z, 12]); }
-    c.pour = { curve, uBox: [1200, 80, 1200], uOpacity: 0.6 * (0.4 + since(c.t, m.barTime(40), 3)), uSize: 0.9 };
+    c.dust = { uBox: [900, 1.4, 900], uGust: 0.08, uOpacity: 0.32, uSize: 0.28 };
     c.rings = (h) => [mid.x + (hash1(h.i) - 0.5) * 300, mid.z + (hash1(h.i + 7) - 0.5) * 300, h.w * 1.4];
     c.ringShape = [90, 14, 0.72, 0.7];
     c.ringLife = 2.8;
@@ -375,60 +381,70 @@ export function buildShots(m) {
   cut('06f', 'He walks out of the jaws, the skeleton behind him', B(44), (c) => {
     skeletonOn(c, 0.3);
     const sk = c.director.skel.skull;
-    // from just inside the head end, through the jaw ring (~7 m past it) and out
-    const exit = (s) => { const p = spinePath(SK.len - 2); return { x: p.x + s * 0.2, z: p.z - s, heading: Math.atan2(-0.2, 1), dir: [0.2, -1] }; };
-    const { W, A } = walkOn(c, exit, B(44), 0, { ring: 1.3, extra: { carry: true } });
-    const cp = A.clone().add(V(9, 0, -34 + c.local * 1.2));
+    const W = crossJaw(c);
+    const cp = W.clone().add(V(lerp(11, 6, c.u), 0, -12 - 12 * c.u));
     cp.y = clear(cp.x, cp.z, 1.8, 6);
     sightline(cp, W.clone().add(V(0, 1.2, 0)));
-    aim(c.camera, cp, W.clone().lerp(sk.position, 0.3).add(V(0, 3, 0)), 36);
+    aim(c.camera, cp, W.clone().add(V(0, 0.78, 0)).lerp(sk.position, 0.21 * c.u), 39);
     c.ringShape = [24, 2.0, 0.4, 0.8];
   });
 
-  cut('06g', 'Fill: dive onto a crest', B(48), (c) => {
-    const x0 = crestX(5200, -2600), z0 = -2600;
-    const g = duneHeight(x0, z0);
-    const d = easeIn(c.u);
-    aim(c.camera, V(x0 - lerp(260, 8, d), g + lerp(140, 4, d), z0 + lerp(120, 4, d)), V(x0 + 40, g - lerp(60, 6, d), z0 - 20), lerp(40, 55, d));
-    c.drift = { uGust: 1 + c.snareEnv * 1.5 };
-    c.shake = 0.15 * d;
+  cut('06g', 'Through the jaw: follow his steps into the open desert', B(48), (c) => {
+    skeletonOn(c, 0.3);
+    const W = crossJaw(c);
+    const { dir } = SK.jaw;
+    const fwd = V(dir[0], 0, dir[1]);
+    const cam = W.clone().addScaledVector(fwd, -5.8).add(V(1.3, 0, 0));
+    cam.y = duneHeight(cam.x, cam.z) + 0.65 + 1.25 * easeInOut(c.u);
+    const target = W.clone().add(V(0, 0.46 + 0.95 * easeInOut(c.u), 0));
+    aim(c.camera, sightline(cam, target, 0.25), target, 38);
+    c.ringShape = [12, 1.4, 0.14, 1.3];
+    c.punch = 0.2;
   });
 
   // ========================= A4: noon (bars 49-64) =============================
   const STAKE_BAR = 57;
   const stopT = () => m.barTime(56);
-  const basinWalker = (t) => {
-    const w = walker(basinPath, Math.min(t, stopT()), B(49));
-    // he carries the thumper on his back until he plants it on bar 57
-    return { ...w, walk: t < stopT() ? w.walk : 0, carry: t < B(STAKE_BAR) };
+  const basinStride = stride(B(49), stopT(), 28, 0.65);
+  const basinWalker = t => {
+    const motion = basinStride(t);
+    const p = basinPath(motion.step * STEP);
+    return { x: p.x, z: p.z, heading: p.heading, ...motion, carry: t < B(STAKE_BAR) };
+  };
+  const basinFeet = t => tracks(basinPath, basinStride(t).step);
+  const basinRing = h => {
+    if (h.t < B(49) || h.t >= stopT()) return null;
+    const { x, z } = basinWalker(h.t);
+    return [x, z, h.w * 1.35];
   };
   const stakeAt = () => { const w = basinWalker(stopT()); return { x: w.x + 1.1, z: w.z - 1.2 }; };
   cut('07a', 'Heat: across the basin on a long lens, rings run over the hardpan', B(49), (c) => {
     const w = basinWalker(c.t);
     c.walker = w;
-    c.feet = footprints(basinPath, c.t, B(49));
-    c.rings = (h) => { const f = footAt(basinPath, h, B(49)); return [f[0], f[1], h.w * 1.5]; };
+    c.feet = basinFeet(c.t);
+    c.rings = basinRing;
     c.ringShape = [22, 2.0, 0.4, 0.7];
     c.ringLife = 5;
-    const W = onGround(w.x, w.z), A = follow(basinPath, c.t, B(49));
-    const cp = A.clone().add(V(-280, 0, 45));
+    const W = onGround(w.x, w.z);
+    const cp = W.clone().add(V(-280, 0, 45));
     cp.y = duneHeight(cp.x, cp.z) + 2.0;
-    aim(c.camera, cp, A.clone().lerp(W, 0.5).add(V(0, 1.4, -4)), 6);
+    aim(c.camera, cp, W.clone().add(V(0, 1.4, -4)), 6);
     c.focus = 0;
   });
   cut('07b', 'Tracking the walker, who stops on the fill', B(53), (c) => {
     const w = basinWalker(c.t);
     c.walker = w;
-    c.feet = footprints(basinPath, Math.min(c.t, stopT()), B(49));
-    c.rings = (h) => (h.t < stopT() ? (() => { const f = footAt(basinPath, h, B(49)); return [f[0], f[1], h.w * 1.3]; })() : null);
+    c.feet = basinFeet(Math.min(c.t, stopT()));
+    c.rings = basinRing;
     c.ringShape = [18, 1.6, 0.35, 0.8];
-    const W = onGround(w.x, w.z), A = follow(basinPath, Math.min(c.t, stopT() + 0.8), B(49));
-    aim(c.camera, A.clone().add(V(-9, 1.6, -7)), W.clone().add(V(0, 1.3, 0)), 30);
+    const W = onGround(w.x, w.z);
+    c.punch = 0.12;
+    aim(c.camera, W.clone().add(V(-9, 1.6, -7)), W.clone().add(V(0, 1.3, 0)), 30);
   });
   const stakeCut = (c) => {
     const w = basinWalker(c.t);
     c.walker = { ...w, heading: w.heading + 0.5 };
-    c.feet = footprints(basinPath, stopT(), B(49));
+    c.feet = basinFeet(stopT());
     const s = stakeAt();
     const drive = easeIn((c.t - B(STAKE_BAR)) / CUT_LEAD);
     c.stake = { x: s.x, z: s.z, sink: -0.5 * (1 - drive), lift: c.t > m.barTime(STAKE_BAR) ? thumpLift(c.t) : 1 };
@@ -487,18 +503,19 @@ export function buildShots(m) {
     }
     return { curve, uBox: [1600, 80, 1600], uOpacity: opacity, uSize: 1.25 };
   };
+  const retreat = stride(B(80), B(81), 3, 0.5);
   const escapeWalker = (t) => {
     const w = basinWalker(t);
     if (t < B(80)) return w;
-    const st = steps(Math.min(t, B(81)), B(80), 'hat', 0.5);
-    return { ...w, x: w.x - st * 0.45, step: st, walk: t < B(81) ? 1 : 0, heading: Math.PI / 2 };
+    const motion = retreat(t);
+    return { ...w, ...motion, x: w.x - motion.step * STEP, heading: Math.PI / 2 };
   };
   const thumperOn = (c) => {
     const s = stakeAt();
     c.stake = { x: s.x, z: s.z, sink: 0, lift: thumpLift(c.t) };
     const w = escapeWalker(c.t);
     c.walker = { ...w, heading: c.t < B(80) ? -Math.PI / 2 + 0.3 : w.heading };
-    c.feet = footprints(basinPath, stopT(), B(49));
+    c.feet = basinFeet(stopT());
     return { s, W: onGround(w.x, w.z) };
   };
   cut('08a', 'Colour drains; far away a mound moves', B(65), (c) => {
@@ -515,7 +532,7 @@ export function buildShots(m) {
     c.rings = (h) => [s.x, s.z, 0.8];
     c.ringShape = [24, 2.2, 0.4, 0.7];
   });
-  cut('08b', 'The mound on a long lens, sand sliding off it', B(69), (c) => {
+  cut('08b', 'A clean long-lens silhouette of the moving mound', B(69), (c) => {
     const { W } = thumperOn(c);
     const ms = moundA5(c.t);
     c.mounds = ms;
@@ -523,12 +540,8 @@ export function buildShots(m) {
     const g = duneHeight(mx, mz);
     const cam = W.clone().add(V(-3, 2.4, -7));
     aim(c.camera, cam, V(mx, g + mh * 0.6, mz), lerp(11, 8, c.u));
-    const curve = [];
-    for (let i = 0; i < 16; i++) {
-      const zz = mz - 90 + i * 12;
-      curve.push([mx, duneHeight(mx, zz) + mh * Math.exp(-Math.pow((zz - mz) / 45, 2)), zz, 1.5]);
-    }
-    c.pour = { curve, uBox: [1200, 80, 1200], uOpacity: 0.36, uSize: 0.7 };
+    // At this focal length individual point sprites turn into floating discs.
+    c.motes = c.dust = c.drift = null;
     c.look.fog = 0.0007;
     c.rings = (h) => { const [x, z] = moundA5(h.t)[0]; return [x, z, h.w]; };
     c.ringShape = [40, 5, 0.9, 0.8];
@@ -554,6 +567,7 @@ export function buildShots(m) {
     const a = -2.0 + easeInOut(c.u) * 2.0;
     aim(c.camera, W.clone().add(V(Math.cos(a) * 26, 4, Math.sin(a) * 26)), W.clone().add(V(0, 1.2, 0)), 34);
     c.dust = { uHover: 1 - smoothstep(170.5, 170.9, c.t), uBox: [40, 6, 40], uSize: 0.012, uOpacity: 0.7 };
+    c.shake = 0.72 * accent(c.t, doubleHit, m.fps, 0.105);
     c.ripple = 1 + Math.min(1, c.hatEnv) * 1.2;
     c.glint = Math.min(1, c.hatEnv * 1.5);
     c.punch = 0;
@@ -598,7 +612,7 @@ export function buildShots(m) {
   });
   cut('11c', 'Bass out: the walker moves off-rhythm', B(80), (c) => {
     const { W } = b2(c);
-    // walking away without rhythm: steps on the hats, not the kicks
+    // three hesitant steps across the bass break
     const P = onGround(c.walker.x, c.walker.z);
     aim(c.camera, W.clone().add(V(-5, 0.5, -3.2)), P.clone().add(V(0, 0.85, 0)), 30);
   });
@@ -662,11 +676,12 @@ export function buildShots(m) {
     c.worm = { points: pts, flex: Math.min(1, c.snareEnv), open: 0.35, pour: { uOpacity: 0.45 } };
     // Sample the raised body, including slope: the rider used to stand inside it.
     const curve = new THREE.CatmullRomCurve3(pts);
-    const u = 1 - 45 / curve.getLength();
+    const u = 0.84; // stay on the same armour plate as the spline stretches
     const centre = curve.getPointAt(u), tangent = curve.getTangentAt(u);
     const up = V(0, 1, 0).addScaledVector(tangent, -tangent.y).normalize();
-    const R = centre.addScaledVector(up, 22 * 1.04);
-    c.walker = { x: R.x, z: R.z, y: R.y, heading: Math.atan2(-tangent.x, -tangent.z), step: 0, brace: 0.6 };
+    const R = centre.addScaledVector(up, c.director.worm.radius * 1.035);
+    c.worm.saddle = R;
+    c.walker = { x: R.x, z: R.z, y: R.y, heading: Math.atan2(-tangent.x, -tangent.z), step: 0, brace: 0.6, riding: true };
     c.wind = [0, 26];
     c.rings = (h) => { const p = wormPath(sHeadAt(h.t) - 30 - hash1(h.i) * 160); return [p.x + (hash1(h.i + 3) - 0.5) * 50, p.z, h.w * 1.6]; };
     c.ringShape = [55, 4.5, 1.0, 0.8];
@@ -674,7 +689,9 @@ export function buildShots(m) {
     c.mounds = [[head.x - 26, head.z - 10, 7, 18], [head.x + 26, head.z - 10, 7, 18]];
     c.drift = { uGust: 1.2 + c.snareEnv, uOpacity: 0.7, uWind: [0, 0, 14] };
     c.shake = 0.12 + c.kickEnv * 0.2;
-    return { R, H: onGround(head.x, head.z), sH };
+    // Horizontal broadside, perpendicular to travel, even on a steep ascent.
+    const side = V(tangent.z, 0, -tangent.x).normalize();
+    return { R, H: onGround(head.x, head.z), side };
   };
   cut('14a', 'Side tracking: the walker rides the worm into the sun', B(87), (c) => {
     const { R } = ride(c);
@@ -693,8 +710,10 @@ export function buildShots(m) {
     c.worm.pour = { uBox: [720, 60, 720], uSize: 1.4, uOpacity: 0.21 };
   });
   cut('14d', 'Close on the rider, cloak whipping', B(93), (c) => {
-    const { R } = ride(c);
-    aim(c.camera, R.clone().add(V(-5.6, 1.2, -3.5)), R.clone().add(V(0, 1.2, 0)), 36);
+    const { R, side } = ride(c);
+    const cam = R.clone().addScaledVector(side, 5.4).add(V(0, 1.55, lerp(-1.8, 0, c.u)));
+    aim(c.camera, cam, R.clone().add(V(0, 0.98, 0)), 35);
+    c.shake *= 0.45;
   });
   cut('14e', 'Long lens: a speck on the worm against the sun', B(95), (c) => {
     const { R } = ride(c);
@@ -722,29 +741,36 @@ export function buildShots(m) {
     const z = R.z - 300 + 330 * clamp((c.t - B(99)) / 0.6);
     c.stormWall = c.t < B(99) + 0.6 ? [0, -1, -z, 420] : null;
     c.stormFx = { uOpacity: 0.7 * smoothstep(B(99), B(99) + 0.8, c.t) };
-    c.post.flash = 0.25 * since(c.t, m.barTime(99), 0.3);
+    c.post.flash = 0.29 * lightning(c.t);
   });
   cut('15b', 'Inside the storm: lightning on the stabs', B(100), (c) => {
     const { R } = ride(c, { rise: 12 });
     aim(c.camera, R.clone().add(V(-60, 8, 30)), R.clone().add(V(0, 0, -40)), 36);
     const l = lightning(c.t);
-    c.post = { flash: l * 0.75, flashColor: [0.8, 0.88, 1.0] };
+    c.post = { flash: l * 0.46, flashColor: [0.8, 0.88, 1.0] };
     c.exposure = 1 + l * 1.5;
   });
   cut('15c', 'Bar 102: the worm rears up in a flash', B(102), (c) => {
-    const { R } = ride(c, { rise: 12 + 70 * easeOutCubic(clamp((c.t - m.barTime(102)) / 1.2)) });
-    aim(c.camera, R.clone().add(V(-120, 4, 60)), R.clone().add(V(0, 30, -60)), 42);
-    const l = lightning(c.t, [m.barTime(102)]);
-    c.post = { flash: l * 0.85, flashColor: [0.8, 0.88, 1.0] };
+    const lift = smoothstep(m.barTime(102), m.barTime(102) + 1.45, c.t);
+    const { R, side } = ride(c, { rise: 12 + 61 * lift });
+    // Stay beside the rider, looking across the rising neck instead of along it.
+    const push = smoothstep(0.35, 1, c.u);
+    const cam = R.clone().addScaledVector(side, lerp(79, 24, push)).add(V(0, 3.2, 0));
+    const forward = V(-side.z, 0, side.x);
+    const target = R.clone().addScaledVector(forward, lerp(20, 3, push)).add(V(0, lerp(5 + 9 * lift, 2, push), 0));
+    aim(c.camera, cam, target, 40);
+    c.look.fog *= 0.58;
+    const l = lightning(c.t);
+    c.post = { flash: l * 0.52, flashColor: [0.8, 0.88, 1.0] };
     c.exposure = 1 + l * 1.5;
     c.shake = 0.3 + c.kickEnv * 0.3;
   });
   cut('15d', 'The rider braced against the sand', B(103), (c) => {
-    const { R } = ride(c, { rise: 12 });
-    c.walker = { ...c.walker, brace: 1 };
-    aim(c.camera, R.clone().add(V(-5, 2.5, 3.4)), R.clone().add(V(0, 1.25, -0.6)), 37);
+    const { R, side } = ride(c, { rise: 12 + 61 * (1 - smoothstep(0, 1.8, c.local)) });
+    c.walker.brace = 1;
+    aim(c.camera, R.clone().addScaledVector(side, 5.2).add(V(0, 2.1, 1.8)), R.clone().add(V(0, 1.15, 0)), 37);
     const l = lightning(c.t);
-    c.post = { flash: l * 0.75, flashColor: [0.8, 0.88, 1.0] };
+    c.post = { flash: l * 0.46, flashColor: [0.8, 0.88, 1.0] };
     c.exposure = 1 + l * 1.5;
   });
 
@@ -839,29 +865,54 @@ export function buildShots(m) {
   }, () => { fly120 = flight({ t0: B(120), t1: B(123) + 1, x: 11000, z: -19000, heading: -0.05, turns: [0, -0.18, 0.18], period: 2 * 4 * 60 / 87.5, speed: (l) => 60 + l * 5, height: 22 }); });
 
   // =================== B7: the worm dives (bars 123-125) ========================
-  cut('18', 'Dawn bleeds in; the worm dives in slow motion', B(123), (c) => {
-    const x0 = 12000, z0 = -22000;
-    const g = duneHeight(x0, z0);
-    const dive = easeInOut(clamp((c.t - B(123)) / (B(126) - B(123))));
-    const pts = [];
-    for (let k = 0; k <= 14; k++) {
-      const a = Math.PI * (0.08 + 0.84 * (k / 14)) + dive * 1.15;
-      pts.push(V(x0 + Math.cos(a) * 170, g - 50 + Math.sin(a) * 160 - dive * 190, z0 + (k - 7) * 5));
-    }
-    c.worm = { points: pts, plates: 46, open: 0.2, pour: { uBox: [1200, 80, 1200], uOpacity: 0.65, uSize: 1.15 } };
-    aim(c.camera, V(x0 - 40, clear(x0 - 40, z0 + 360, 8, 30), z0 + 360), V(x0 + 20, g + 60, z0), 42);
-    c.drift = { uGust: 1.2, uOpacity: 0.6 };
-    c.rings = (h) => {
-      const d = easeInOut(clamp((h.t - B(123)) / (B(126) - B(123))));
-      return [x0 + 170 * Math.cos(Math.PI * 0.92 + d * 1.15), z0 + 35, h.w * 2];
-    };
+  // Keep the throat of the funnel fixed. Each section of the body follows
+  // the head down the same arc, with constant spacing measured along it.
+  const pitX = 12000, pitZ = -22000;
+  const floor = duneHeight(pitX, pitZ);
+  const funnel = strength => [
+    [pitX, pitZ, -91 * strength, 34],
+    [pitX, pitZ, 24 * strength, 56],
+    [pitX - 37, pitZ + 29, 6 * strength, 21],
+    [pitX + 52, pitZ - 16, 5 * strength, 28],
+    [pitX - 14, pitZ - 46, 4 * strength, 16],
+  ];
+  const arch = new THREE.CatmullRomCurve3([
+    [266, -43, -50], [241, 23, -43], [203, 67, -33], [148, 97, -25],
+    [85, 100, -16], [36, 82, -8], [7, 51, -2], [0, 20, 0],
+    [0, -20, 0], [0, -90, 0], [0, -540, 0],
+  ].map(([x, y, z]) => V(pitX + x, floor + y, pitZ + z)));
+  arch.arcLengthDivisions = 1000;
+  const arcLength = arch.getLength();
+  const bodyLength = arch.getLengths()[700];
+  cut('18', 'Dawn: the worm threads head first into a sand funnel', B(123), (c) => {
+    const travel = (bodyLength + 140) * (0.65 * c.u + 0.35 * c.u * c.u);
+    const points = Array.from({ length: 33 }, (_, i) => {
+      const p = arch.getPointAt((travel + bodyLength * i / 32) / arcLength);
+      // Taper the lateral tangent to zero before the vertical section.
+      // Otherwise the spline overshoots the shaft and doubles back.
+      const bend = p.x > pitX + 30 ? 1 : smoothstep(20, 50, p.y - floor);
+      p.x = lerp(pitX, p.x, bend);
+      p.z = lerp(pitZ, p.z, bend);
+      return p;
+    });
+    c.worm = { points, plates: 42, open: 0.16, pointedTail: true };
+    c.mounds = funnel(1);
+    const turn = smoothstep(0.22, 1, c.u);
+    const cam = V(pitX + lerp(85, 38, turn), floor + lerp(105, 174, turn), pitZ + lerp(341, 90, turn));
+    const target = V(pitX + 109 * (1 - turn), floor + lerp(44, 0, turn), pitZ);
+    aim(c.camera, cam, target, 45);
+    c.drift = { uGust: 0.4, uOpacity: 0.35 };
+    c.rings = h => h.t < c.shot.start ? null : [pitX, pitZ, h.w * 1.7];
     c.ringShape = [70, 8, 2, 0.6];
-    c.spice = { uOpacity: 0.5 * (1 - c.u) };
+    c.ringGlow = [0.07, 0.11, 0.2];
+    c.spice = { uOpacity: 0.35 * (1 - c.u) };
+    c.punch = 0.18;
   });
 
   // ==================== final hits (bars 126-127) ================================
-  cut('19', 'Final hits: from above, each hit throws a giant ring out of the dive site', B(126), (c) => {
-    const x0 = 12000 + 170 * Math.cos(Math.PI * 0.92 + 1.15), z0 = -22000 + 35;
+  cut('19', 'Final hits: the funnel closes in expanding rings', B(126), (c) => {
+    const x0 = pitX, z0 = pitZ;
+    c.mounds = funnel(1 - smoothstep(0, 0.72, c.u));
     const g = duneHeight(x0, z0);
     const u = easeOutCubic(c.u);
     aim(c.camera, V(x0 + 30, g + lerp(170, 460, u), z0 + 30), V(x0, g, z0), 52);

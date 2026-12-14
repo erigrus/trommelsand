@@ -203,14 +203,17 @@ export class WormSkeleton {
     const head = curve.getPointAt(1);
     const htg = curve.getTangentAt(1);
     const skull = new THREE.Group();
+    // Use the identical deformation for jaw vertices and tooth sockets.
+    const warp = a => 1 + 0.06 * Math.sin(3 * a + 1.3) + 0.035 * Math.sin(7 * a + 0.4);
+    const depth = a => radius * (0.07 * Math.sin(2 * a + 0.7) + 0.02 * Math.sin(11 * a));
     const ring = new THREE.TorusGeometry(radius * 1.05, radius * 0.16, 14, 64);
     {
       const p = ring.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
         const a = Math.atan2(y, x);
-        const k = 1 + 0.06 * Math.sin(3 * a + 1.3) + 0.035 * Math.sin(7 * a + 0.4);
-        p.setXYZ(i, x * k, y * k * 0.92, z + radius * 0.07 * Math.sin(2 * a + 0.7) + radius * 0.02 * Math.sin(11 * a));
+        const k = warp(a);
+        p.setXYZ(i, x * k, y * k * 0.92, z + depth(a));
       }
       ring.computeVertexNormals();
     }
@@ -225,12 +228,12 @@ export class WormSkeleton {
     const tcol = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       const row = i % 3, a = (i / N) * Math.PI * 2 * 3 + row * 0.37 + (r() - 0.5) * 0.06;
-      const kk = 1 + 0.06 * Math.sin(3 * a + 1.3);
-      const rr = radius * (0.96 - row * 0.12) * kk;
+      // Stagger across the tube, keeping all three roots inside its cross-section.
+      const rr = radius * 0.965 * warp(a);
       q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.cos(a) + (r() - 0.5) * 0.3, -Math.sin(a) + (r() - 0.5) * 0.3, -0.35 - row * 0.25).normalize());
       const gone = r() < 0.12, broken = r() < 0.15;
       const sc = gone ? 0 : (0.55 + r() * 0.9) * (1 - row * 0.15);
-      m4.compose(new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr * 0.92, -row * radius * 0.1), q, new THREE.Vector3(sc, sc * (broken ? 0.3 + r() * 0.2 : 1), sc));
+      m4.compose(new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr * 0.92, depth(a) + (1 - row) * radius * 0.068), q, new THREE.Vector3(sc, sc * (broken ? 0.3 + r() * 0.2 : 1), sc));
       teeth.setMatrixAt(i, m4);
       tcol.fill(0.8 + r() * 0.2, i * 3, i * 3 + 3);
     }

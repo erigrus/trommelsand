@@ -283,6 +283,8 @@ export class RiggedWalker {
 
     // only the legs, boots and hands of the armour stay visible (dark, dusty leather);
     // everything the cloth covers is discarded so it can never poke through
+    this.body = body;
+    this.boots = [];
     this.hideUpperBody(body, skeleton);
     visor.visible = false;
     body.frustumCulled = false;
@@ -435,6 +437,7 @@ export class RiggedWalker {
     for (let i = 0; i < si.count; i++) {
       let bi = si.getX(i), bw = sw.getX(i);
       for (const k of ['getY', 'getZ', 'getW']) if (sw[k](i) > bw) { bw = sw[k](i); bi = si[k](i); }
+      if (/Foot|Toe/.test(skeleton.bones[bi].name)) this.boots.push(i);
       hide[i] = keep.test(skeleton.bones[bi].name) ? 0 : 1;
     }
     g.setAttribute('aHide', new THREE.BufferAttribute(hide, 1));
@@ -474,7 +477,7 @@ export class RiggedWalker {
    * Place at (x, z) facing heading (0 = -z). step: continuous step count
    * (footfall at every integer). walk: 0 idle .. 1 walking. t: time for idle sway.
    */
-  place(x, z, heading, step, { y = null, walk = step > 0 ? 1 : 0, brace = 0, t = 0, wind = [1, 0], windStrength = 0.5, carry = false, scale = 1 } = {}) {
+  place(x, z, heading, step, { y = null, walk = step > 0 ? 1 : 0, brace = 0, t = 0, wind = [1, 0], windStrength = 0.5, carry = false, riding = false, scale = 1 } = {}) {
     this.root.position.set(x, y ?? duneHeight(x, z), z);
     this.root.rotation.set(0, heading, 0);
     this.root.scale.setScalar(scale);
@@ -485,13 +488,25 @@ export class RiggedWalker {
     this.idle.setEffectiveWeight(1 - walk);
     // PropertyMixer may skip writing an unchanged animation sample. Restore
     // the unbraced pose first so repeated frames never accumulate the lean.
-    const hips = this.bone('Hips');
-    if (this.unbracedHips) hips.quaternion.copy(this.unbracedHips);
+    const spine = this.bone('Spine');
+    if (this.unbracedSpine) spine.quaternion.copy(this.unbracedSpine);
     this.mixer.update(0);
-    this.unbracedHips = hips.quaternion.clone();
-    // brace: lean forward into the wind from the hips
-    hips.rotateX(brace * 0.35);
+    this.unbracedSpine = spine.quaternion.clone();
+    // Bend above the pelvis so bracing no longer swings the feet off the plate.
+    spine.rotateX(brace * (0.32 + 0.045 * Math.sin(3.2 * t)));
+    spine.rotateZ(brace * 0.055 * Math.sin(2.4 * t + 0.5));
     this.root.updateMatrixWorld(true);
+    if (riding && this.boots.length) {
+      // Measure the animated soles after skinning, including idle weight shifts.
+      const point = new THREE.Vector3();
+      let low = Infinity;
+      for (const i of this.boots) {
+        this.body.getVertexPosition(i, point).applyMatrix4(this.body.matrixWorld);
+        low = Math.min(low, point.y);
+      }
+      this.root.position.y += y - low - 0.012;
+      this.root.updateMatrixWorld(true);
+    }
 
     // wind into bind space: world -> walker local (rotate by -heading) -> bind (x, -z)
     const ch = Math.cos(heading), sh = Math.sin(heading);
@@ -502,6 +517,7 @@ export class RiggedWalker {
     // staff: upright beside the right hand
     const hp = this.hand.getWorldPosition(new THREE.Vector3());
     this.staff.position.copy(hp).add(new THREE.Vector3(0, -0.35, 0));
+    if (riding) this.staff.position.y = y + 1.04;
     this.staff.rotation.set(0.08 * Math.sin(step * Math.PI), heading, 0);
     // thumper on the back
     this.pack.visible = carry;

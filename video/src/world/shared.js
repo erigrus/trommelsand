@@ -90,6 +90,18 @@ vec3 stormDust(vec3 dir, float seed) {
   return base * lit * (0.55 + 0.7 * n) * (0.85 + 0.3 * n2);
 }
 
+// The front and the dunes share one extinction law, at their own distances.
+vec3 aerialPerspective(vec3 col, vec3 dir, float dist, float height) {
+  float dens = uFogDensity * (1.0 + uStorm * 30.0);
+  // ground-hugging haze: thicker when the ray stays low
+  float hAvg = max(0.0, (uCamPos.y + height) * 0.5);
+  float hf = exp(-hAvg * 0.0035);
+  vec3 ext = exp(-dist * dens * (0.35 + 0.65 * hf) * vec3(0.85, 1.0, 1.2));
+  vec3 air = skyColor(normalize(vec3(dir.x, max(dir.y, 0.015), dir.z)));
+  if (uStorm > 0.0) air = mix(air, stormDust(dir, 0.0), uStorm);
+  return mix(air, col, ext);
+}
+
 // Advancing storm wall (haboob): the plane dot(xz, n) = offset, billowing top.
 // Returns coverage 0..1 of whatever lies at distance dist along dir.
 float stormWall(vec3 dir, float dist, out vec3 col) {
@@ -111,6 +123,7 @@ float stormWall(vec3 dir, float dist, out vec3 col) {
   vec3 dark = uHorizon * vec3(0.42, 0.3, 0.22);
   vec3 lit = uSunColor * 0.55 + uHorizon * 0.3;
   col = mix(dark, lit, topLight * (0.4 + 0.6 * billow)) * (0.7 + 0.5 * billow2);
+  col = aerialPerspective(col, dir, tHit, hit.y);
   return cover;
 }
 
@@ -118,14 +131,7 @@ vec3 applyFog(vec3 col, vec3 worldPos) {
   vec3 v = worldPos - uCamPos;
   float dist = length(v);
   vec3 dir = v / max(dist, 1e-3);
-  float dens = uFogDensity * (1.0 + uStorm * 30.0);
-  // ground-hugging haze: thicker when the ray stays low
-  float hAvg = max(0.0, (uCamPos.y + worldPos.y) * 0.5);
-  float hf = exp(-hAvg * 0.0035);
-  vec3 ext = exp(-dist * dens * (0.35 + 0.65 * hf) * vec3(0.85, 1.0, 1.2));
-  vec3 air = skyColor(normalize(vec3(dir.x, max(dir.y, 0.015), dir.z)));
-  if (uStorm > 0.0) air = mix(air, stormDust(dir, 0.0), uStorm);
-  col = col * ext + air * (1.0 - ext);
+  col = aerialPerspective(col, dir, dist, worldPos.y);
   vec3 wc;
   float w = stormWall(dir, dist, wc);
   return mix(col, wc, w);

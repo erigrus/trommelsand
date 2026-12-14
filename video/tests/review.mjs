@@ -36,6 +36,74 @@ try {
       const b = h && ctx.rings?.(h);
       if (a && b) { checked++; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 1e-6) moving.push(shot.id); }
     }
+    // Review notes: exercise cut boundaries and actual rendered geometry.
+    const { doubleHit, stormHits } = await import('/src/core/accents.js');
+    const check = (v, msg) => { if (!v) throw new Error(msg); };
+    const shot = id => d.shots.find(s => s.id === id);
+    for (const id of ['06b', '06e', '08b']) {
+      d.render(shot(id).start + 0.6);
+      check(!d.pour.points.visible, id + ' has no airborne pour');
+    }
+    for (const id of ['06d', '06e', '06f', '06g']) {
+      const t = shot(id).start;
+      d.render(t - 0.001);
+      const old = ctx.feet;
+      d.render(t + 0.001);
+      check(old.length && old.every(f => ctx.feet.some(g => f.every((v, j) => v === g[j]))), id + ' keeps the trail');
+    }
+    const distances = [];
+    for (let i = 0; i <= 20; i++) {
+      d.render(shot('07b').start + i * 0.25);
+      distances.push(ctx.walker.z);
+    }
+    const step = distances[1] - distances[0];
+    check(step < 0 && distances.every((z, i) => Math.abs(z - distances[0] - i * step) < 1e-6), 'stable basin pace');
+    for (const hit of [...doubleHit, ...stormHits]) {
+      const frame = Math.ceil(hit * m.fps);
+      d.render(frame / m.fps);
+      check(hit < 180 ? ctx.shake > 0.7 : ctx.post.flash > 0.28, 'missing attack at ' + hit);
+    }
+    const { Raycaster, Vector3 } = await import('/tests/geometry.mjs');
+    const ray = new Raycaster();
+    const foot = new Vector3();
+    let contacts = 0;
+    for (const id of ['14d', '15c', '15d']) {
+      const s = shot(id);
+      for (let i = 0; i < 13; i++) {
+        d.render(s.start + (s.end - s.start) * i / 13);
+        const { x, y, z } = ctx.walker;
+        const chest = new Vector3(x, y + 1, z);
+        const ndc = chest.clone().project(d.camera);
+        check(Math.abs(ndc.x) < 0.96 && Math.abs(ndc.y) < 0.96 && ndc.z < 1, id + ' framing');
+        ray.set(d.camera.position, chest.clone().sub(d.camera.position).normalize());
+        const first = ray.intersectObject(d.worm.mesh)[0];
+        check(!first || first.distance > d.camera.position.distanceTo(chest), id + ' occluded at ' + ctx.t);
+        if (!d.rigged) continue;
+        const { body, boots } = d.rigged;
+        let low = Infinity;
+        for (const v of boots) {
+          body.getVertexPosition(v, foot).applyMatrix4(body.matrixWorld);
+          if (foot.y < low) { low = foot.y; ray.ray.origin.copy(foot); }
+        }
+        ray.ray.origin.y += 1;
+        ray.ray.direction.set(0, -1, 0);
+        const plate = ray.intersectObject(d.worm.mesh)[0];
+        check(plate && Math.abs(plate.point.y - low) < 0.035, id + ' boot contact at ' + ctx.t);
+        contacts++;
+      }
+    }
+    const hole = shot('18');
+    let last = -Infinity;
+    for (let i = 0; i <= 10; i++) {
+      d.render(hole.start + i * (hole.end - hole.start) / 11);
+      const [x, z, depth] = ctx.mounds[0];
+      const head = d.worm.mouth.position;
+      check(depth < 0 && Math.hypot(head.x - x, head.z - z) < 0.25, 'fixed funnel');
+      const tail = ctx.worm.points[0];
+      check(-tail.x >= last - 0.5, 'tail advances towards the funnel');
+      last = -tail.x;
+    }
+
     // At the final dive frame the complete mesh must have gone below the dunes.
     const dive = d.shots.find(s => s.id === '18');
     d.render(dive.end - 0.001);
@@ -75,7 +143,7 @@ try {
       black.push({ t, max: pixels.reduce((v, p, i) => i % 4 === 3 ? v : Math.max(v, p), 0) });
     }
     d.applyWorld = originalWorld;
-    return { wide, resetBox, reused, moonShots, moving, checked, nonfinite, cameraError, aboveSand, freezes, seekEqual, black, rigged: !!d.rigged };
+    return { contacts, wide, resetBox, reused, moonShots, moving, checked, nonfinite, cameraError, aboveSand, freezes, seekEqual, black, rigged: !!d.rigged };
   });
   console.log(JSON.stringify(result, null, 2));
   assert.equal(result.wide, 720);

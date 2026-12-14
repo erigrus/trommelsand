@@ -73,9 +73,15 @@ export function ridgePath(x0, z0, length) {
   return (s) => {
     const f = clamp(s / step, 0, pts.length - 1.001);
     const i = Math.floor(f), u = f - i;
+    // Cubic interpolation keeps heading continuous at lattice boundaries.
     const a = pts[i], b = pts[i + 1];
-    const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
-    return { x: lerp(a[0], b[0], u), z: lerp(a[1], b[1], u), heading: Math.atan2(-dx, -dz), dir: [dx / l, dz / l] };
+    const m0 = (b[0] - pts[Math.max(0, i - 1)][0]) / 2;
+    const m1 = (pts[Math.min(pts.length - 1, i + 2)][0] - a[0]) / 2;
+    const c = 3 * (b[0] - a[0]) - 2 * m0 - m1;
+    const d = 2 * (a[0] - b[0]) + m0 + m1;
+    const dx = m0 + u * (2 * c + 3 * u * d), l = Math.hypot(dx, step);
+    return { x: a[0] + u * (m0 + u * (c + u * d)), z: lerp(a[1], b[1], u),
+      heading: Math.atan2(-dx, step), dir: [dx / l, -step / l] };
   };
 }
 
