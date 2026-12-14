@@ -127,9 +127,9 @@ export async function startPreview({ director, music, canvas, song, params }) {
     lastFrame = frame;
     director.render(t);
     const shot = director.shotAt(t);
-    if (shots.value !== shot.id || !$('shot').textContent) {
+    if ($('shot').textContent !== shot.id) {
       shots.value = shot.id;
-      $('shot').textContent = 'Szene ' + shot.id;
+      $('shot').textContent = shot.id;
     }
     $('time').textContent = clock(t);
     timeline.value = t;

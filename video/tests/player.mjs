@@ -17,6 +17,7 @@ try {
   page.setDefaultTimeout(120000);
   await page.goto((url || server.resolvedUrls.local[0]) + '?w=224&h=126&quality=0.25');
   await page.waitForSelector('#start:enabled');
+  console.log('Ready');
   assert.equal(await page.evaluate(() => !!window.director.rigged), true);
   await page.screenshot({path:'out/phone.png'});
   await page.tap('#start');
@@ -25,6 +26,7 @@ try {
   await page.waitForSelector('.idle');
   await page.tap('#c');
   await page.waitForSelector('#stage:not(.playing)');
+  console.log('Paused via tap');
   await page.selectOption('#res', '480x270');
   await page.selectOption('#shots', '11e');
   await page.waitForFunction(() => document.getElementById('shot').textContent.endsWith('11e'));

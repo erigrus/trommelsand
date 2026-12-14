@@ -52,6 +52,7 @@ svg { width: 22px; height: 22px; fill: currentColor }
 #counter { margin-left: 12px; font-variant-numeric: tabular-nums }
 #duration { color: #c9b9ae }
 #scene { position: relative; margin-left: auto; padding: 12px 8px; white-space: nowrap }
+#shot::before { content: 'Szene ' }
 #shot::after { content: '⌄'; margin-left: 8px }
 #shots { position: absolute; inset: 0; width: 100%; opacity: 0 }
 option { color: var(--sand); background: #211512 }
@@ -76,6 +77,12 @@ option { color: var(--sand); background: #211512 }
   #row { flex-wrap: wrap }
   #title { top: 32% }
 }
-@media (max-width: 380px) {
+@media (max-width: 450px) {
+  #shot::before { content: none }
+}
+@media (max-width: 410px) {
   #counter { display: none }
+}
+@media (max-width: 370px) {
+  #row button { min-width: 36px }
 }
