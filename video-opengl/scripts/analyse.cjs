@@ -22,6 +22,8 @@ const hat=detect(tre,.31,7)
 const notes=detect(body,.22,10)
 let cuts=Array.from(fs.readFileSync('../docs/02-storyboard.md','utf8').matchAll(/^\| (\d\d[a-z]?) \| (\d):(\d+\.\d) \| (\S+) \| [^|]+\| (.*) \|/gm),([,id,m,s,bar,shot],i)=>({i,id,frame:Math.round((60*m+Number(s))*25),bar,shot}))
 if(cuts.length!==58) throw Error('Expected the 58 storyboard cuts. Check docs/02-storyboard.md before rendering.')
+// Give the planting gesture a lead-in. The first strike stays at 129.462 s.
+cuts.find(c=>c.id==='07c').frame=Math.round(129.12*25)
 fs.mkdirSync('out',{recursive:true})
 let beats=Array.from({length:74*4},(_,i)=>1.462+i*60/105).concat(Array.from({length:53*4},(_,i)=>170.49+i*60/87.5))
 fs.writeFileSync('out/edit.json',JSON.stringify({frames:Math.ceil(wave.length/960),cuts,beats,kick,snare,hat,notes},null,2))

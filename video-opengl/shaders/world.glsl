@@ -1,4 +1,4 @@
-layout(location=0) uniform vec4 u[64];
+layout(location=0) uniform vec4 u[78];
 #define T u[0].x
 #define S int(u[0].y)
 #define P u[0].z
@@ -42,15 +42,16 @@ float f=.155*p.y+.055*p.x+1.6*w+.22*sin(.35*p.x+.13*p.y);
 float g=.11*p.y-.117*p.x+.87*sin(.097*p.y+.04*p.x);
 return 8.*ridge(f)+4.8*ridge(g)+1.2*ridge(f*2.15-g+.34*w)+1.3*sin(.048*p.x+.034*p.y)-5.9;}
 bool crest(){return S==1||S>=2&&S<=8||S==10||S==11||S==51||S==57;}
-float moundHeight(vec2 p){
-    vec2 q=p-mound.xz;
+float moundProfile(vec2 p,vec4 source){
+    vec2 q=p-source.xz;
     float wake=smoothstep(-1.,8.,q.x);
     q.y+=wake*.93*sin(q.x*.29);
     vec2 r=q/vec2(mix(5.3,13.,wake),mix(3.05,3.8,wake));
     float shoulder=dot(r,r);
     float relief=.045*cos(1.43*q.y+.74*q.x)+.051*sin(1.07*q.x)*wake;
-    return u[8].w*exp(-shoulder)*(.95+relief);
+    return source.w*exp(-shoulder)*(.95+relief);
 }
+float moundHeight(vec2 p){return moundProfile(p,u[8]);}
 float ground(vec2 p){
 float h=dunes(p);
 if(crest()){

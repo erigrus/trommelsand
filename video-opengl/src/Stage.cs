@@ -4,12 +4,21 @@ unsafe partial class Film
     record Cut(int i, string id, int frame);
     record Song(int frames, Cut[] cuts, float[] beats, float[] kick, float[] snare, float[] hat, float[] notes);
     static Song music;
-    static float[] bands, hits, stomps;
+    static float[] bands, hits, stomps, steps;
     static void ReadMusic()
     {
         music = System.Text.Json.JsonSerializer.Deserialize<Song>(File.ReadAllText("out/edit.json"));
         bands = MemoryMarshal.Cast<byte, float>(File.ReadAllBytes("out/bands.bin")).ToArray();
         hits = music.kick.Concat(new float[] { 17.41f, 37.99f, 56.26f, 74.55f, 90.55f, 111.13f, 129.49f, 170.47f, 175.32f, 175.64f, 180.76f, 186.87f }).Order().Aggregate(new System.Collections.Generic.List<float>(), (a, x) => { if (a.Count == 0 || x - a[^1] > .09f) a.Add(x); return a; }).ToArray();
+        // Limit the cadence while preserving the original kick track for the music.
+        var plants = new System.Collections.Generic.List<float>();
+        float Strength(float h) => bands[(int)Round(h * 100) * 3 + 2];
+        foreach (float h in hits.Where(h => h < 129.12f))
+        {
+            if (plants.Count == 0 || h - plants[^1] >= .4f) plants.Add(h);
+            else if (plants.Count > 1 && Strength(h) > Strength(plants[^1])) plants[^1] = h;
+        }
+        steps = plants.ToArray();
         stomps = music.beats.Where(b => b >= 129.4f && b < 166).ToArray();
     }
     static V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ, O = V.Zero;
@@ -24,9 +33,19 @@ unsafe partial class Film
     static V Path(float x) => new(x, height(x), 0);
     static float Step(float time)
     {
-        int n = Idx(hits, time); if (n < 0) return -1;
-        float a = hits[n], b = n + 1 < hits.Length ? hits[n + 1] : a + 1;
+        int n = Idx(steps, time);
+        if (n < 0) return 0; // Both shutter samples start on the same foot.
+        if (n + 1 == steps.Length) return n;
+        float a = steps[n], b = steps[n + 1];
         return n + E(Max(a, b - .54f), b, time);
+    }
+    static float BackStep(int side) => side > 0 ? E(129.64f, 130.29f, t) : E(130.47f, 131.22f, t);
+    static float PlantLift() => .54f * (1 - E(129.12f, 129.466f, t));
+    static float MountLoad() => 1 - E(203.55f, 204.98f, t);
+    static Q BuriedWorm(float time)
+    {
+        float height = 1.8f + 2.6f * E(147.7f, 165, time) + Surge(time) * .18f + E(192.4f, 200.6f, time) * 2.8f;
+        return new Q(MoundX(time), 0, -6, height * (1 - E(200.65f, 202.45f, time)));
     }
     static float Head(float time) => (time - 203.4f) * 10;
     static float Weave(float x) => 3 * Sin(.096f * x);
@@ -51,8 +70,7 @@ unsafe partial class Film
             13 => (1.79f, .39f, .138f),
             15 => (1.54f, .38f, .131f),
             16 => (1.27f, .25f, .113f),
-            18 => (-.84f, .21f, .113f),
-            19 => (1.81f, .21f, .132f),
+            18 or 19 => (-.84f, .21f, .113f),
             28 => (.17f, .156f, .151f),
             30 => (L(1.02f,.75f,a), L(.435f,.092f,a), .14f),
             31 or 32 or 35 or 36 => (1.013f, .175f, .132f),
@@ -105,14 +123,14 @@ unsafe partial class Film
         float anchor = walking ? offset + pace * (Step(t - .24f) + Step(t - .12f) + Step(t) + Step(t + .12f) + Step(t + .24f)) / 5 : 0;
         if (s == 16 || s == 17) x = anchor = -2.3f;
         float retreat = 1.65f * E(184.2f, 186.8f, t);
-        if (s >= 22 && s <= 37) x = anchor = -1.52f - retreat + .79f * (1 - E(129.53f, 131.3f, t));
+        if (s >= 22 && s <= 37) x = anchor = -1.52f - retreat + .79f * (1 - .5f * (BackStep(-1) + BackStep(1)));
         V feet = Path(x), at = Path(anchor), pole = O;
         if (s == 51) feet = at = new V(0, 0, 0);
         ride = Head(t); breach = E(200.65f, 202.45f, t); rise = 6 * E(244.5f, 246.95f, t) - 5 * E(247.2f, 253, t);
         dive = 82 * E(302f, 310.65f, t) - 13;
         surge = Surge(t);
         float mx = MoundX(t);
-        float moundH = s < 27 || s > 37 ? 0 : (1.8f + 2.6f * E(147.7f, 165, t) + surge * .18f + E(192.4f, 200.6f, t) * 2.8f) * (1 - breach);
+        float moundH = s < 27 || s > 37 ? 0 : BuriedWorm(t).W;
         V mound = new(mx, 0, -6), head = s == 37 ? new V(0, -4.9f + 12 * breach, -6) : new V(ride, 2 + rise, Weave(ride));
         V rider = O;
         if (s >= 37 && s <= 48 || s == 51 || s == 55) { rider = Worm(); if (s >= 38 && s <= 48) feet = rider; }
@@ -165,6 +183,12 @@ unsafe partial class Film
             case 35: F(new(-3, 1, 3), new(.44f, 1.1f, 0), 1.43f); break;
             case 36: C(new(mx - 8 - 7 * p, 2 + 3 * p, 1 + 8 * p), new(mx - 2, 2.6f, -6), .95f, .046f * Sin(dt * 2)); break;
             case 37: C(new(2 - 2 * a, 3 + 4 * a, 15 - 14 * a), new(0, 3.2f + 4 * breach, -6), 1.22f); break;
+            case 38 when f < 5137:
+                // Read the grip before cutting wide on the beat.
+                float turn = .54f * MountLoad();
+                V grip = rider + 4.12f * new V(0, Cos(turn) - 1, Sin(turn));
+                C(grip + new V(.9f - dt, -.68f + 1.72f * E(203.4f, 205.48f, t), 3.28f + 1.35f * dt),
+                  grip + new V(.03f, .59f, .38f * MountLoad()), 1.58f); break;
             case 38: C(head + new V(-12 + 11 * p, 7, 26), head + new V(-5, 1, 0), 1.28f); break;
             case 39: C(head + new V(23 - 9 * p, 4, 5 - 8 * p), head, 1.28f); break;
             case 40: C(head + new V(-23, 48 - 13 * p, 6), head - X * 12, 1.01f, -.4f + .65f * p); break;
@@ -186,7 +210,7 @@ unsafe partial class Film
         }
         Sky(s, a);
         float slam = Pulse(stomps, t, 13);
-        if (s >= 22 && s <= 36 && s != 29) Thumper(.75f * (1 - E(129.39f, 129.51f, t)), slam);
+        if (s >= 22 && s <= 36 && s != 29) Thumper(PlantLift(), slam);
         if (s >= 12 && s <= 19) Bones();
         if (s >= 2 && s <= 8 || s == 10 || s == 11 || s >= 13 && s <= 23 || s == 25 || s == 26 || s == 27 || s >= 29 && s <= 36 || s >= 38 && s <= 48 || s == 51 || s == 57) Walker(feet, walking, s >= 38 && s <= 48);
         V dir = V.Normalize(aim - cam), right = V.Normalize(V.Cross(dir, Y)), up = V.Cross(right, dir);
@@ -200,26 +224,36 @@ unsafe partial class Film
         u[45] = new(Pulse(music.hat, t, 8), Pulse(hits, t, 7), subframe, 0);
         float size = Math.Clamp(V.Distance(cam, aim) * 1.6f, 7, 90);
         if (s >= 13 && s <= 19) size = Max(22, size);
-        u[11] = new(V.Normalize(new V(.64f, s >= 20 && s < 30 ? 1.18f : s == 30 ? 1.18f - .92f * a : .27f, -.85f)), size);
+        V sun = s == 18 || s == 19 ? Direction(-.84f, .21f) :
+            V.Normalize(new V(.64f, s >= 20 && s < 30 ? 1.18f : s == 30 ? 1.18f - .92f * a : .27f, -.85f));
+        u[11] = new(sun, size);
         u[12] = new(surge, t, slam, 0);
-        // No spray while the dune is stationary. Measure the actual approach speed.
-        float speedX = (MoundX(t - .04f) - MoundX(t)) / .04f;
-        u[49] = new(E(.06f, 1.64f, speedX), 0, 0, 0);
+        // Sample the same motion used by the mesh at possible emission times.
+        // Reconstructing history also makes a seek or a still match a continuous render.
+        if (s >= 27 && s <= 37)
+            for (int j = 0; j <= 12; j++) u[50 + j] = BuriedWorm(t - j * .1f);
         int n = 0;
         void Ring(V point, float age, float speed, float force)
         {
-            if (age < 0 || n >= 14) return; u[14 + n++] = new(point.X, point.Z, .08f + age * speed, force * (1 - E(.15f, 2.24f, age)));
+            if (age < 0 || n >= 14) return;
+            u[64 + n] = new(age, speed, Round((t - age) * 100), force);
+            u[14 + n++] = new(point.X, point.Z, .08f + age * speed, force * (1 - E(.15f, 2.24f, age)));
         }
-        if (s == 4) Ring(Path(.32f), t - 17.41f, 15, 2.7f);
+        if (s == 4) Ring(Path(.34f) + Z * .112f, t - 17.41f, 15, 2.7f);
         if (s == 52) Ring(O, t - 283.64f, 27, 3.95f);
         if (s >= 22 && s <= 28) foreach (var h in stomps) if (h <= t && t - h < 2.24f) Ring(O, t - h, 6, 1.28f);
-        int last = Idx(hits, t + .009f);
+        float[] events = walking ? steps : hits;
+        int last = Idx(events, t + .009f);
         for (int i = last; i >= 0 && i > last - 18; i--)
         {
-            float h = hits[i], age = Max(0, t - h), z = 50 - 16 * (h - cut.frame / 25f);
-            V pt = walking ? Path(i * pace + offset + .32f) + Z * ((i % 2 - .5f) * .24f) : feet;
+            float h = events[i], age = Max(0, t - h), z = 50 - 16 * (h - cut.frame / 25f);
+            V pt = walking ? Path(i * pace + offset + .5f * pace) + Z * ((.5f - i % 2) * .224f) : feet;
             if (walking && i > last - 14) u[30 + last - i] = new(pt, 1);
             if (age > 2.24f) continue;
+            // Do not relocate pulses to a new source at a cut.
+            if (s == 16 || s == 17 || (s == 18 || s == 22 || s == 38 || s == 55) && h < cut.frame / 25f) continue;
+            if (s == 4 && Abs(h - 17.41f) < .09f) continue;
+            if (s >= 22 && s <= 26 && stomps.Any(b => Abs(b - h) < .09f)) continue;
             float speed = 4, force = 1;
             if (s == 9 || s == 50 || s == 54) { pt = new(9 * Sin(i * 13.2f) + 10 * Sin((dt - age) * .69f), 0, z - 26); speed = 12; force = 1.4f; }
             if (s == 12 || s == 53) { pt = new((s == 12 ? -19 : 0) + 31 * Cos(i * 41f), 0, 22 * Sin(i * 63.3f)); speed = 18; force = 1.7f; }
@@ -228,7 +262,7 @@ unsafe partial class Film
             if (s >= 27 && s <= 37) { pt = new V(MoundX(h), 0, -6); speed = 10; }
             if (s >= 38 && s <= 48) { pt = new(Head(h) - 4, 0, Weave(Head(h) - 4)); speed = 14; force = 1.45f; }
             if (s == 51) { pt = Circle(h); speed = 9; }
-            if (s == 52 && h < 283.6f) continue;
+            if (s == 52 && h <= 283.73f) continue;
             if (s == 52 || s == 55 || s == 56)
             {
                 pt = O;

@@ -166,7 +166,7 @@ unsafe partial class Film
         var bits = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         Texture(2, 3840, 720, 32856, bits.Scan0); bmp.UnlockBits(bits);
     }
-    static Q[] u = new Q[64];
+    static Q[] u = new Q[78];
     static void Use(int program) { UseProgram(program); fixed (Q* q = u) Uniform4fv(0, u.Length, (nint)q); }
     static int grid = 928, count;
     static void Main(string[] args)
@@ -246,7 +246,9 @@ unsafe partial class Film
                 BindFramebuffer(fb, shadow); Clear(256); u[9].W = 1; Draw(hill, occlude);
                 BindFramebuffer(fb, scene); Viewport(0, 0, 2 * W, 2 * H); Clear(256); Disable(2929); u[9].W = 0; Use(sky); DrawArrays(4, 0, 3);
                 Enable(2929); Draw(land, obj);
-                Enable(3042); DepthMask(0); Use(particles); DrawArrays(0, 0, 50000);
+                Enable(3042); DepthMask(0); Use(particles);
+                // Fixed particle budget per wave keeps existing trajectories stable as new beats land.
+                DrawArrays(0, 0, 34500 + 4096 * (int)u[13].X);
                 bool inStorm = shot >= 43 && shot <= 48;
                 if (inStorm) { Use(blowingSand); DrawArrays(4, 0, 6 * 14000); }
                 DepthMask(1); Disable(3042); Disable(2929);
