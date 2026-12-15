@@ -2,12 +2,15 @@
 
 Music video for **Trommelsand** by **FUZZAN**, an instrumental stoner-rock track (5:21).
 The concept: the desert is a drum skin, and every hit of the band shows up in the sand.
-The look is loosely inspired by *Dune*. Everything is generated procedurally with three.js and
-locked to an analysis of the song.
+The look is loosely inspired by *Dune*. Both renderers generate the picture procedurally
+from the same song and storyboard.
 
-[Watch the video page](https://erigrus.github.io/trommelsand/)
+| Version | How to watch or render |
+|---|---|
+| [Three.js](video/) | [Watch live in the browser](https://erigrus.github.io/trommelsand/) or follow the [local setup](#quick-start) below. |
+| [OpenGL](video-opengl/) | [Preview a scene with audio or render the full film on Windows](video-opengl/README.md) using C# and GLSL. |
 
-The page renders live with the song; use the resolution selector if playback is slow.
+The web player renders the Three.js version live. Use the resolution selector if playback is slow.
 GitHub Pages rebuilds automatically from `main` using `.github/workflows/pages.yml`.
 
 ![v3](docs/img/v3-contact-1.jpg)
@@ -48,4 +51,5 @@ tools/        analysis script (Python)
 analysis/     analysis.json + plots
 docs/         process documentation
 video/        three.js renderer (Vite) + render scripts
+video-opengl/ Windows renderer (.NET + GLSL) + preview and verification scripts
 ```

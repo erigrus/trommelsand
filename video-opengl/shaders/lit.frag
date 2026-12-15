@@ -1,0 +1,79 @@
+layout(binding=1) uniform sampler2DShadow shadowMap;
+in vec3 world;
+flat in float material;
+out vec4 frag;
+float visible(vec3 w,float nl){
+vec3 p=shadowPos(w)*.5+.5;
+if(any(greaterThan(abs(p-.5),vec3(.497))))return 1.;
+p.z-=(.49+.76*(1.-nl))/u[63].w;
+float v=0.;
+for(int i=0;i<4;i++)v+=texture(shadowMap,p+vec3((vec2(i%2,i/2)-.5)*1.24/u[63].w,0.));
+return .25*v;}
+float crack(vec2 p){
+vec2 cell=floor(p);float a=4.,b=4.;
+for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+vec2 q=cell+vec2(i,j);vec2 d=q+.18+.64*vec2(hash(q),hash(q+8.))-p;
+float f=dot(d,d);b=min(b,max(f,a));a=min(f,a);}
+return b-a;}
+void main(){
+vec3 v=world-eye;
+float d=length(v);v/=d;
+vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+normal*=dot(normal,v)>0.?-1.:1.;
+vec2 p=world.xz;
+float nt=night(),st=storm();
+Look l=look();
+vec2 tex=p+world.y*vec2(.52,-.72);
+float n=fbm(tex*2.7),g=hash(gl_FragCoord.xy),nd=dot(normal,light);
+float shadow=visible(world,sat(nd));
+float rim=pow(sat(1.+dot(normal,v)),3.);
+vec3 c;
+if(material==0.){
+vec2 wave=rings(p);
+float rip=sin((p.x*.76+p.y*.43)*40.+4.4*noise(p*1.2)+noise(5.*p)*1.7+(S==30?T*8.+HAT:0.));
+float near=exp(-.073*d);
+float val=.6*nd+.35*smoothstep(-.05,.41,nd)+.13;
+float stripe=sin(tex.x*1.03-tex.y*.71+3.*noise(tex*.36))*noise(tex*.16);
+float sunlit=sat(val)*mix(.19,1.,shadow);
+c=mix(l.shade,l.sand,sunlit);
+c*=.93+.13*n+.055*stripe+.07*rip*near*(1.-smoothstep(.08,.38,length(fwidth(p))))+.07*(noise(p*16.)-.5)*near;
+c+=l.sun*.16*rim*sunlit;
+if(S>=20&&S<=36&&d<42.){
+float m=crack(p*2.2+.22*fbm(p*5.));
+c*=1.+(.108*smoothstep(.04,.08,m)-.44*exp(-m*31.)-.067)*(1.-smoothstep(4.,38.,d));}
+if(u[13].y>0.){
+float printDepth=0.;
+for(int i=0;i<14;i++){
+vec4 foot=u[30+i];vec2 k=(p-foot.xz)*vec2(5.3,12.);
+float r=dot(k,k);
+printDepth+=foot.w*exp(-r*r)*(.31+.14*sin(k.x*15.));}
+c*=1.-sat(printDepth*1.5);}
+c+=mix(l.sun*.29,vec3(.21,1.08,1.69),nt)*wave.y*(.69+.51*n);
+c+=l.sun*step(.9976-.002*HAT,g)*(.2+.78*HAT)*sat(.55+nd)*near;
+if(S==55||S==56)c*=.17+.83*smoothstep(-4.,.1,world.y);
+}else{
+float shade=sat(nd)*shadow;
+float spec=pow(sat(dot(normal,normalize(light-v))),21.)*shadow;
+float wear=fbm(tex*14.)-.5;
+vec3 warm=mix(l.sun,vec3(.65,.39,.2),.49);
+c=vec3(.039,.026,.057);
+if(material==1.)c+=warm*.06*(shade+n);
+if(material==2.)c+=warm*(.06+.11*shade+.13*n);
+if(material==3.)c+=mix(vec3(.061,.026,.052),vec3(.46,.129,.054),shade)*(.56+.76*n);
+if(material==4.)c+=warm*(.15+.62*shade+.6*spec)+vec3(.24,.043,.005);
+if(material==5.)c+=vec3(.15,.16,.17)*(.41+.74*n)+warm*(.28*shade+.86*spec);
+if(material==6.||material==7.)c=mix(l.shade*.65,l.sun*(material==6.?.84:1.),.24+.74*shade+.15*wear)*(.77+.42*n);
+if(material>=8.&&material<10.){
+float grooves=.74+.25*noise(tex*vec2(2.,39.))+.16*wear;
+c=mix(l.shade*.47,mix(l.sand,vec3(.43,.29,.26),.55),(.19+.92*shade+spec*.36))*grooves;
+if(material==9.)c*=1.24;}
+if(material==10.)c=vec3(.22,.047,.03)*(.25+.74*shade);
+if(material==11.)c=mix(l.shade*.64,l.sun,.43+.53*shade)*(.64+.46*n);
+c+=l.sun*(.08+.33*shadow)*rim*sat(dot(-v,light)+.54);
+c*=1.+wear*.27;}
+vec2 q=(gl_FragCoord.xy/res-.5)*vec2(1.7778,1.);
+float haze=1.-exp(-l.density*max(0.,d-2.)*(.83+.33*noise(p*.058)));
+c=mix(c,l.fog,haze);
+c+=l.sun*exp(-length(q-sun())*6.)*.118*(1.-nt)*sat(1.+v.y);
+c+=l.sun*flash()*(.13+.61*sat(nd));
+frag=vec4(c,1);}
