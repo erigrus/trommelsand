@@ -1,5 +1,6 @@
 layout(binding=0) uniform sampler2D image;
 layout(binding=2) uniform sampler2D title;
+layout(binding=6) uniform sampler2D volume;
 in vec2 uv;
 out vec4 frag;
 void main(){
@@ -8,25 +9,15 @@ float grain=hash(gl_FragCoord.xy+floor(T*25.)*vec2(3.21,1.43));
 float n=night(),s=storm();
 vec2 co=p;
 if(S>=20&&S<=26)co.y+=.0032*(noise(p*vec2(82.,21.)+vec2(T*2.,-3.*T))-.5)*exp(-9.*abs(q.y))*(MID+.42);
-vec3 c=textureLod(image,co,0.).rgb;
-vec3 glow=textureLod(image,co,3.).rgb*.45+textureLod(image,co,5.).rgb*.32+textureLod(image,co,6.).rgb*.23;
+// Each LOD 1 texel integrates four full-resolution scene samples.
+vec3 c=textureLod(image,co,1.).rgb;
+vec3 glow=textureLod(image,co,4.).rgb*.45+textureLod(image,co,6.).rgb*.32+textureLod(image,co,7.).rgb*.23;
 c+=max(glow-.53,vec3(0))*.16+glow*.045;
 c=mix(c,glow,.066+s*.17);
-float mist=fbm(vec2(q.x*4.-clockT*.44,q.y*32.+.25*sin(q.x*4.+clockT)));
-c=mix(c,look().fog,sat((mist-.34)*.21)*exp(-sq((q.y+.12)*6.))*WIND);
-if(S==43){
-float high=smoothstep(231.9,236.62,T);
-vec2 cloudUV=q*vec2(4.,4.)+vec2(-.24*DT,1.3*high);
-float billow=fbm(cloudUV+fbm(cloudUV*1.65)*1.6);
-float top=high*.76+.36*(billow-.5)-.08-q.y;
-vec3 mass=mix(vec3(.136,.032,.06),vec3(.99,.48,.165),smoothstep(.21,.89,billow));
-c=mix(c,mass,smoothstep(.0,.092,top)*smoothstep(-.075,.19,q.y+high*.19)*high);
+if(S>=43 && S<=48){
+    vec4 dust=texture(volume,p);
+    c=dust.rgb+dust.a*c;
 }
-if(s>0.){
-float wall=fbm(q*vec2(3.,4.)+vec2(-1.3*T,mist));
-float veil=fbm(q*vec2(2.,123.)-vec2(T*8.,0));
-c=mix(c,mix(vec3(.24,.054,.04),vec3(.94,.38,.14),wall),s*sat(.07+wall*.23+.19*veil));
-c+=s*(veil-.46)*.124+flash()*vec3(.35,.29,.26);}
 c=(c-.4)*1.063+.4;
 c*=1.-.235*dot(q,q);
 if(T>10.48&&T<17.4){

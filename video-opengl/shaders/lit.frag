@@ -2,13 +2,41 @@ layout(binding=1) uniform sampler2DShadow shadowMap;
 in vec3 world;
 flat in float material;
 out vec4 frag;
+layout(binding=5) uniform sampler2DShadow farMap;
+float coverage(vec3 p){
+    vec3 a=abs(p*2.-1.);
+    return 1.-smoothstep(.69,.975,max(max(a.x,a.y),a.z));
+}
+float filteredShadow(sampler2DShadow map,vec3 p,float nl){
+    p.z-=(.49+.76*(1.-nl))/u[63].w;
+    float v=0.;
+    for(int i=0;i<4;i++)v+=texture(map,p+vec3((vec2(i%2,i/2)-.5)*1.24/u[63].w,0.));
+    return .25*v;
+}
 float visible(vec3 w,float nl){
-vec3 p=shadowPos(w)*.5+.5;
-if(any(greaterThan(abs(p-.5),vec3(.497))))return 1.;
-p.z-=(.49+.76*(1.-nl))/u[63].w;
-float v=0.;
-for(int i=0;i<4;i++)v+=texture(shadowMap,p+vec3((vec2(i%2,i/2)-.5)*1.24/u[63].w,0.));
-return .25*v;}
+    vec3 close=shadowPos(w,false)*.5+.5;
+    float w0=coverage(close);
+    if(w0>=1.)return filteredShadow(shadowMap,close,nl);
+    vec3 farP=shadowPos(w,true)*.5+.5;
+    float shade=mix(1.,filteredShadow(farMap,farP,nl),coverage(farP));
+    return mix(shade,filteredShadow(shadowMap,close,nl),w0);
+}
+float wakeShadow(vec3 w){
+    // Trace the upper silhouette toward the sun, widening the penumbra
+    // with distance from contact.
+    vec3 ray=light/length(light.xz);
+    float along=clamp(dot(mound.xz-w.xz,ray.xz),0.,35.);
+    if(distance(w.xz+ray.xz*along,mound.xz)>24.)return 1.;
+    float blocked=0.;
+    for(int i=0;i<16;i++){
+        float d=max(.16,along+float(i-8)*1.12);
+        vec3 p=w+ray*d;
+        float height=moundHeight(p.xz);
+        float penumbra=.16+d*.168;
+        blocked=max(blocked,smoothstep(-penumbra,penumbra,height-p.y)*smoothstep(.07,.88,height));
+    }
+    return 1.-.84*blocked;
+}
 float crack(vec2 p){
 vec2 cell=floor(p);float a=4.,b=4.;
 for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
@@ -26,6 +54,7 @@ Look l=look();
 vec2 tex=p+world.y*vec2(.52,-.72);
 float n=fbm(tex*2.7),g=hash(gl_FragCoord.xy),nd=dot(normal,light);
 float shadow=visible(world,sat(nd));
+if(S>=27&&S<=37)shadow*=wakeShadow(world);
 float rim=pow(sat(1.+dot(normal,v)),3.);
 vec3 c;
 if(material==0.){
@@ -38,9 +67,16 @@ float sunlit=sat(val)*mix(.19,1.,shadow);
 c=mix(l.shade,l.sand,sunlit);
 c*=.93+.13*n+.055*stripe+.07*rip*near*(1.-smoothstep(.08,.38,length(fwidth(p))))+.07*(noise(p*16.)-.5)*near;
 c+=l.sun*.16*rim*sunlit;
-if(S>=20&&S<=36&&d<42.){
+if(S<=19){
+    // Broad, low streams of windblown sand pass through the ribs and beyond.
+    vec2 along=(p-vec2(2.85,.78)*T)*mat2(.96,.27,-.27,.96);
+    float stream=fbm(along*vec2(.068,.98)+noise(along*.16)*.75);
+    float gust=pow(smoothstep(.35,.91,stream),2.);
+    c=mix(c,l.sun, (.024+.11*gust)*min(1.42,WIND)*(.32+.68*rim));
+}
+if(S>=20&&S<=37&&d<42.){
 float m=crack(p*2.2+.22*fbm(p*5.));
-c*=1.+(.108*smoothstep(.04,.08,m)-.44*exp(-m*31.)-.067)*(1.-smoothstep(4.,38.,d));}
+c*=1.+(.108*smoothstep(.04,.08,m)-.44*exp(-m*31.)-.067)*(1.-smoothstep(4.,38.,d))*(1.-smoothstep(.15,1.3,world.y));}
 if(u[13].y>0.){
 float printDepth=0.;
 for(int i=0;i<14;i++){
@@ -71,9 +107,8 @@ if(material==10.)c=vec3(.22,.047,.03)*(.25+.74*shade);
 if(material==11.)c=mix(l.shade*.64,l.sun,.43+.53*shade)*(.64+.46*n);
 c+=l.sun*(.08+.33*shadow)*rim*sat(dot(-v,light)+.54);
 c*=1.+wear*.27;}
-vec2 q=(gl_FragCoord.xy/res-.5)*vec2(1.7778,1.);
 float haze=1.-exp(-l.density*max(0.,d-2.)*(.83+.33*noise(p*.058)));
 c=mix(c,l.fog,haze);
-c+=l.sun*exp(-length(q-sun())*6.)*.118*(1.-nt)*sat(1.+v.y);
+c+=l.sun*exp(-length(v-u[46].xyz)*3.65)*.068*(1.-nt)*sat(1.+v.y);
 c+=l.sun*flash()*(.13+.61*sat(nd));
 frag=vec4(c,1);}

@@ -9,7 +9,7 @@ unsafe partial class Film
     {
         music = System.Text.Json.JsonSerializer.Deserialize<Song>(File.ReadAllText("out/edit.json"));
         bands = MemoryMarshal.Cast<byte, float>(File.ReadAllBytes("out/bands.bin")).ToArray();
-        hits = music.kick.Concat(new float[] { 17.41f, 37.99f, 56.26f, 74.55f, 90.55f, 111.13f, 129.49f, 170.47f, 175.32f, 175.64f, 180.76f, 186.87f, 310.36f, 310.73f, 312.45f, 313.31f }).Order().Aggregate(new System.Collections.Generic.List<float>(), (a, x) => { if (a.Count == 0 || x - a[^1] > .09f) a.Add(x); return a; }).ToArray();
+        hits = music.kick.Concat(new float[] { 17.41f, 37.99f, 56.26f, 74.55f, 90.55f, 111.13f, 129.49f, 170.47f, 175.32f, 175.64f, 180.76f, 186.87f }).Order().Aggregate(new System.Collections.Generic.List<float>(), (a, x) => { if (a.Count == 0 || x - a[^1] > .09f) a.Add(x); return a; }).ToArray();
         stomps = music.beats.Where(b => b >= 129.4f && b < 166).ToArray();
     }
     static V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ, O = V.Zero;
@@ -32,6 +32,42 @@ unsafe partial class Film
     static float Weave(float x) => 3 * Sin(.096f * x);
     static float Surge(float time) => 4 * E(180.72f, 183.9f, time) + 5 * E(186.86f, 189.32f, time) + 3 * E(190.8f, 192.4f, time);
     static float MoundX(float time) => time < 170 ? L(48, 22, Sat((time - 147.7f) / 18.3f)) : 22 - Surge(time) - 10 * Pow(Sat((time - 192.4f) / 8.28f), 1.65f);
+    // Directions live in the scene. The camera may rotate, roll and zoom independently.
+    static V Direction(float yaw, float elevation) =>
+        new(Sin(yaw) * Cos(elevation), Sin(elevation), -Cos(yaw) * Cos(elevation));
+
+    static void Sky(int s, float a)
+    {
+        // Azimuth and elevation in radians. Only sunrise and the time lapse animate the sun.
+        (float yaw, float pitch, float radius) = s switch
+        {
+            4 => (.235f, L(-.135f, .144f, E(0, 1.8f, dt)), .204f),
+            5 => (.235f, .202f, .201f),
+            6 => (.89f, .202f, .164f),
+            8 => (-1.37f, .31f, .245f),
+            9 => (.11f, .128f, .176f),
+            10 => (-.21f, .215f, .123f),
+            11 => (.05f, .17f, .109f),
+            13 => (1.79f, .39f, .138f),
+            15 => (1.54f, .38f, .131f),
+            16 => (1.27f, .25f, .113f),
+            18 => (-.84f, .21f, .113f),
+            19 => (1.81f, .21f, .132f),
+            28 => (.17f, .156f, .151f),
+            30 => (L(1.02f,.75f,a), L(.435f,.092f,a), .14f),
+            31 or 32 or 35 or 36 => (1.013f, .175f, .132f),
+            33 => (-.2f,.175f,.132f),
+            37 => (-.315f,.271f,.218f),
+            38 or 41 or 42 => (.24f,.137f,.202f),
+            39 => (-1.12f, .119f, .155f),
+            43 => (1.46f, .126f, .17f),
+            _ => (.295f, .192f, .111f)
+        };
+        u[46] = new(Direction(yaw, pitch), radius);
+        u[47] = new(Direction(.215f, .295f), .188f);
+        u[48] = new(Direction(.518f, .401f), .076f);
+    }
+
     static void Stage(int f, float subframe)
     {
         t = (f + subframe) / 25f;
@@ -43,7 +79,7 @@ unsafe partial class Film
         mid = ht = 0; for (int j = -4; j <= 4; j++) { int b = Math.Clamp((int)(t * 100) + j, 0, bands.Length / 3 - 1) * 3; mid += bands[b] / 9; ht += bands[b + 1] / 9; }
         beat = Pulse(music.beats, t, 7);
         float note = Pulse(music.notes, t, 5);
-        wind = s == 29 || s == 49 ? 0 : .26f + mid * .48f + snare * .65f + (s < 4 ? note : 0) + (s == 17 ? 1.8f * Exp(-dt) : 0);
+        wind = s == 29 ? .16f * (1 - a) : s == 49 ? 0 : .26f + mid * .48f + snare * .65f + (s < 4 ? note : 0) + (s == 17 ? 1.8f * Exp(-dt) : 0);
         float end = s switch { <= 8 => 17.4f, 10 => 47.1f, 11 => 56.2f, >= 13 and <= 17 => 74.5f, 18 or 19 => 99.7f, 20 => 111.1f, 21 => 120.2f, _ => 0 };
         bool walking = end > 0 && s >= 4 && s != 16 && s != 17;
         pace = s == 11 ? .58f : .68f; offset = -pace * Floor(Step(end + .08f));
@@ -65,7 +101,7 @@ unsafe partial class Film
         V mound = new(mx, 0, -6), head = s == 37 ? new V(0, -4.9f + 12 * breach, -6) : new V(ride, 2 + rise, Weave(ride));
         V rider = O;
         if (s >= 37 && s <= 48 || s == 51 || s == 55) { rider = Worm(); if (s >= 38 && s <= 48) feet = rider; }
-        V cam = O, aim = O; float lens = 1.2f, roll = 0, sunX = .24f, sunY = .14f, radius = .087f;
+        V cam = O, aim = O; float lens = 1.2f, roll = 0;
         void C(V from, V to, float l = 1.2f, float r = 0) { cam = from; aim = to; lens = l; roll = r; }
         void F(V from, V to, float l = 1.2f, float r = 0) => C(at + from, at + to, l, r);
         switch (s)
@@ -74,24 +110,24 @@ unsafe partial class Film
             case 1: C(new(-5 + 4 * p, .24f + .35f * p, 1.1f), new(4, .25f, -.5f), 1.35f); break;
             case 2: C(new(-3, 1.1f, 28 - 7 * a), new(-4, 1.9f, 0), 2.1f); break;
             case 3: C(new(-1, .85f, 10 - 5 * a), new(-.45f, 1, 0), 1.38f); break;
-            case 4: F(new(-2 - 10 * p, 1 + 15 * a, 7 + 27 * a), new(1, .7f, 0), 1.03f); sunY = .015f + .14f * E(0, 1.8f, dt); sunX = -.17f; radius = .148f; break;
-            case 5: F(new(-3 + 6 * p, .8f, 7.5f), new(1.05f, .89f, 0), 1.56f); sunY = .19f; sunX = .15f; radius = .185f; break;
-            case 6: F(new(-4.4f + .9f * p, .72f + .5f * p, 1.05f), new(0, .64f, 0), 1.07f); sunX = -.32f; break;
+            case 4: F(new(-2 - 10 * p, 1 + 15 * a, 7 + 27 * a), new(1, .7f, 0), 1.03f); break;
+            case 5: F(new(-3 + 6 * p, .8f, 7.5f), new(1.05f, .89f, 0), 1.56f); break;
+            case 6: F(new(-4.4f + .9f * p, .72f + .5f * p, 1.05f), new(0, .64f, 0), 1.07f); break;
             case 7: F(new(-5, 17 - 10 * p, 4), new(.7f, 0, 0), 1.06f, .19f - .3f * p); break;
-            case 8: F(new(4.5f - a, .68f, .6f), new(0, 1, 0), 1.21f); sunX = .03f; sunY = .24f; radius = .217f; break;
+            case 8: F(new(4.5f - a, .68f, .6f), new(0, 1, 0), 1.21f); break;
             case 9:
             case 50:
             case 54:
                 {
                     float z = 50 - 16 * dt, dx = 10 * Sin(dt * .69f);
-                    C(new(dx, 8.7f + 1.5f * Sin(dt), z), new(dx + 5 * Cos(dt * .69f), s == 54 ? 7 : 3.3f, z - 25), .94f, .13f * Sin(dt * 1.14f)); sunX = .04f; sunY = .162f; radius = .134f; break;
+                    C(new(dx, 8.7f + 1.5f * Sin(dt), z), new(dx + 5 * Cos(dt * .69f), s == 54 ? 8 : s == 50 ? 6.6f : 3.3f, z - 25), .94f, .13f * Sin(dt * 1.14f)); break;
                 }
-            case 10: F(new(-9 + 16 * p, 1.45f, 34 - 13 * p), new(4, 1, 0), 1.74f); sunX = -.29f; sunY = .2f; break;
+            case 10: F(new(-9 + 16 * p, 1.45f, 34 - 13 * p), new(4, 1, 0), 1.74f); break;
             case 11: F(new(9 - 6 * p, 3 + 6 * a, 14), new(.7f, -.1f, 0), 1.46f, -.08f); break;
             case 12: C(new(-62 + 33 * p, 62 - 30 * a, 30), new(-23, 0, 0), 1.04f, -.28f + .24f * p); break;
-            case 13: F(new(-6, 1.3f + 2 * p, 2.4f), new(3, 3, 0), .96f); sunX = .46f; break;
+            case 13: F(new(-6, 1.3f + 2 * p, 2.4f), new(3, 3, 0), .96f); break;
             case 14: F(new(-1, .4f, 6.6f), new(1, .5f, -1), 1.25f); break;
-            case 15: C(new(-19 + 6 * p, 1.55f, .5f), new(0, 4.8f, 0), 1.07f); sunX = 0; sunY = .27f; break;
+            case 15: C(new(-19 + 6 * p, 1.55f, .5f), new(0, 4.8f, 0), 1.07f); break;
             case 16: C(new(-5, .99f, 2), new(-2, 1.24f, 0), 1.46f); break;
             case 17: C(new(14 - 24 * a, 5 + 30 * a, 16 + 39 * a), new(-16 * a, 3, 0), 1.38f); break;
             case 18: F(new(10 + 8 * p, 1.24f + 2 * p, 3 + 5 * p), new(-1, 2.3f, 0), 1.56f); break;
@@ -102,23 +138,23 @@ unsafe partial class Film
             case 23: C(new(1, 9 - 3 * p, 1), O, 1.16f, p * .58f); break;
             case 24: C(new(.58f, 1.19f, 1.27f - .29f * p), new(0, 1.18f, 0), 1.75f); break;
             case 25: C(new(8, 1 + 5 * a, 21), O, 1.65f); break;
-            case 26: C(new(2 + p, .135f, 1), new(3, .02f, 0), 1.29f); break;
+            case 26: C(new(3.2f - .8f * a, 2.45f, 3.9f), new(-.67f, .92f, 0), 1.62f); break;
             case 27: C(new(-6, 2.22f, 6), new(3, 1.35f, -.5f), 1.19f); break;
-            case 28: C(new(30 + 5 * p, 2, 22), new(mx, 2, -6), 1.91f); sunX = .11f; sunY = .15f; radius = .17f; break;
+            case 28: C(new(30 + 5 * p, 2, 22), new(mx, 2, -6), 1.91f); break;
             case 29: F(new(.88f - .47f * a, 1.56f, 2.2f - 1.07f * a), new(.13f, 1.43f, 0), 1.8f); break;
-            case 30: C(new(-6, 1.6f + 3 * a, 12), new(2, 1.6f, 0), 1.23f); sunY = .346f - .24f * a; sunX = .37f - .19f * a; radius = .13f; break;
+            case 30: C(new(-6, 1.6f + 3 * a, 12), new(2, 1.6f, 0), 1.23f); break;
             case 31: F(new(-1.6f, 1.5f, 2.1f), new(.26f, 1.5f, 0), 1.88f); break;
             case 32: C(new(-4, 1.34f, 7), new(4, 1.7f, -2), 1.19f); break;
             case 33: F(new(2, 1, 3.8f), new(.44f, .83f, 0), 1.47f); break;
             case 34: C(new(5, 27 - 6 * p, 4), new(6, 0, -3), 1.15f, -.27f); break;
             case 35: F(new(-3, 1, 3), new(.44f, 1.1f, 0), 1.43f); break;
             case 36: C(new(mx - 8 - 7 * p, 2 + 3 * p, 1 + 8 * p), new(mx - 2, 2.6f, -6), .95f, .046f * Sin(dt * 2)); break;
-            case 37: C(new(2 - 2 * a, 3 + 4 * a, 15 - 14 * a), new(0, 3.2f + 4 * breach, -6), 1.22f); sunX = -.19f; sunY = .205f; radius = .18f; break;
-            case 38: C(head + new V(-12 + 11 * p, 7, 26), head + new V(-5, 1, 0), 1.28f); sunX = .28f; sunY = .19f; radius = .162f; break;
+            case 37: C(new(2 - 2 * a, 3 + 4 * a, 15 - 14 * a), new(0, 3.2f + 4 * breach, -6), 1.22f); break;
+            case 38: C(head + new V(-12 + 11 * p, 7, 26), head + new V(-5, 1, 0), 1.28f); break;
             case 39: C(head + new V(23 - 9 * p, 4, 5 - 8 * p), head, 1.28f); break;
             case 40: C(head + new V(-23, 48 - 13 * p, 6), head - X * 12, 1.01f, -.4f + .65f * p); break;
-            case 41: C(rider + new V(3 - 6 * p, 1.3f, 6 + p), rider + Y * .64f, 1.46f); sunX = .19f; sunY = .19f; radius = .24f; break;
-            case 42: C(head + new V(-15, 8, 58 - 14 * p), head - X * 9, 1.99f); sunX = .09f; sunY = .16f; radius = .226f; break;
+            case 41: C(rider + new V(3 - 6 * p, 1.3f, 6 + p), rider + Y * .64f, 1.46f); break;
+            case 42: C(head + new V(-15, 8, 58 - 14 * p), head - X * 9, 1.99f); break;
             case 43: C(rider + new V(-19 + 8 * p, 6, 6), rider + 2 * X, 1.1f, -.095f); break;
             case 44: C(head + new V(-5, 5, 22 - 9 * p), head - X * 4, 1.33f); break;
             case 45: C(head + new V(21 - 6 * p, 4, 12), head - X * 2, 1.15f); break;
@@ -126,33 +162,36 @@ unsafe partial class Film
             case 47: C(rider + new V(5 - 8 * p, 1, 10 - 6 * a), rider + Y * .73f, 1.25f); break;
             case 48: C(head + new V(6, 6, 36), head - X * 7, 1.41f); break;
             case 49: C(new(0, 5, 20), new(0, 4 + 4 * a, -20), 1.16f); break;
-            case 51: C(new(-6 + 11 * p, 3.8f + .76f * p, 10), new(2, .76f, 0), 1.15f); break;
+            case 51: C(new(-5 + 9 * p, 3.1f + .42f * p, 11), new(1, 1.85f, 0), 1.04f); break;
             case 52: C(new(0, 28 - 12 * a, 26), O, 1.06f); break;
             case 53: C(new(-46 + 65 * p, 72 - 29 * p, 21), new(10, 0, -6), 1.01f, -.32f + .6f * p); break;
             case 55: C(new(17 * (1 - a), 14 + 39 * a, 28 - 27 * a), new(-6 * (1 - a), 0, 0), 1.25f); break;
             case 56: C(new(0, 52 + 38 * a, .05f), O, 1.22f, .13f * p); break;
             case 57: C(new(1, 1.6f, 24 + 10 * p), new(-5, 2.85f, 0), 1.68f); break;
         }
-        if (s == 9) sunX -= .092f * Cos(.69f * dt);
-        if (s == 5 || s == 10 || s == 38 || s == 41 || s == 42) sunX += .087f * (p - .5f);
+        Sky(s, a);
         float slam = Pulse(stomps, t, 13);
-        if (s >= 22 && s <= 36) Thumper(.75f * (1 - E(129.39f, 129.51f, t)), slam);
+        if (s >= 22 && s <= 36 && s != 29) Thumper(.75f * (1 - E(129.39f, 129.51f, t)), slam);
         if (s >= 12 && s <= 19) Bones();
-        if (s >= 2 && s <= 8 || s == 10 || s == 11 || s >= 13 && s <= 23 || s == 25 || s == 27 || s >= 29 && s <= 36 || s >= 38 && s <= 48 || s == 51 || s == 57) Walker(feet, walking, s >= 38 && s <= 48);
+        if (s >= 2 && s <= 8 || s == 10 || s == 11 || s >= 13 && s <= 23 || s == 25 || s == 26 || s == 27 || s >= 29 && s <= 36 || s >= 38 && s <= 48 || s == 51 || s == 57) Walker(feet, walking, s >= 38 && s <= 48);
         float shock = s == 49 ? 0 : Max(kick, s >= 22 && s <= 28 ? slam : 0);
         V dir = V.Normalize(aim - cam), right = V.Normalize(V.Cross(dir, Y)), up = V.Cross(right, dir);
         float jolt = shock * (s == 37 ? .024f : .004f) + .04f * Pulse(new[] { 17.41f, 200.67f, 283.64f }, t, 5);
         dir = V.Normalize(dir + up * jolt * Sin(t * 111) + right * jolt * Cos(t * 79));
-        // Offset successive shutter samples by half a pixel for antialiasing.
-        dir = V.Normalize(dir + (right - up) * (subframe - .167f) * 2.6f / (H * lens));
-        u[0] = new(t, s, p, dt); u[1] = new(cam, lens * (1 + .03f * shock)); u[2] = new(dir, roll); u[3] = new(right * Cos(roll) + up * Sin(roll), sunX); u[4] = new(up * Cos(roll) - right * Sin(roll), sunY);
-        u[5] = new(kick, snare, hat, wind); u[6] = new(mid, ht, note, beat); u[7] = new(feet, radius); u[8] = new(mound, moundH);
+        // Keep projection and inverse projection orthonormal, including kick shake.
+        right = V.Normalize(V.Cross(dir, Y));
+        up = V.Cross(right, dir);
+        u[0] = new(t, s, p, dt); u[1] = new(cam, lens * (1 + .03f * shock)); u[2] = new(dir, roll); u[3] = new(right * Cos(roll) + up * Sin(roll), 0); u[4] = new(up * Cos(roll) - right * Sin(roll), 0);
+        u[5] = new(kick, snare, hat, wind); u[6] = new(mid, ht, note, beat); u[7] = new(feet, 0); u[8] = new(mound, moundH);
         u[9] = new(aim, 0); u[10] = new(head, dive);
         u[45] = new(Pulse(music.hat, t, 8), Pulse(hits, t, 7), subframe, 0);
         float size = Math.Clamp(V.Distance(cam, aim) * 1.6f, 7, 90);
         if (s >= 13 && s <= 19) size = Max(22, size);
         u[11] = new(V.Normalize(new V(.64f, s >= 20 && s < 30 ? 1.18f : s == 30 ? 1.18f - .92f * a : .27f, -.85f)), size);
-        u[12] = new(surge, s == 29 ? 166 : s >= 31 && s <= 35 ? 178.7f + surge * .54f : t, slam, shock);
+        u[12] = new(surge, t, slam, shock);
+        // No spray while the dune is stationary. Measure the actual approach speed.
+        float speedX = (MoundX(t - .04f) - MoundX(t)) / .04f;
+        u[49] = new(E(.06f, 1.64f, speedX), 0, 0, 0);
         int n = 0;
         void Ring(V point, float age, float speed, float force)
         {
@@ -160,7 +199,6 @@ unsafe partial class Film
         }
         if (s == 4) Ring(Path(.32f), t - 17.41f, 15, 2.7f);
         if (s == 52) Ring(O, t - 283.64f, 27, 3.95f);
-        if (s == 56) Ring(O, t - 314.13f, 87, 3.4f);
         if (s >= 22 && s <= 28) foreach (var h in stomps) if (h <= t && t - h < 2.24f) Ring(O, t - h, 6, 1.28f);
         int last = Idx(hits, t + .009f);
         for (int i = last; i >= 0 && i > last - 18; i--)
@@ -173,11 +211,17 @@ unsafe partial class Film
             if (s == 9 || s == 50 || s == 54) { pt = new(9 * Sin(i * 13.2f) + 10 * Sin((dt - age) * .69f), 0, z - 26); speed = 12; force = 1.4f; }
             if (s == 12 || s == 53) { pt = new((s == 12 ? -19 : 0) + 31 * Cos(i * 41f), 0, 22 * Sin(i * 63.3f)); speed = 18; force = 1.7f; }
             if (s >= 20 && s <= 26) { speed = 8; if (s >= 22) { pt = O; force = .55f; } }
+            if (s >= 27 && s <= 36 && Abs(MoundX(h) - MoundX(h + .09f)) < .006f) continue;
             if (s >= 27 && s <= 37) { pt = new V(MoundX(h), 0, -6); speed = 10; }
             if (s >= 38 && s <= 48) { pt = new(Head(h) - 4, 0, Weave(Head(h) - 4)); speed = 14; force = 1.45f; }
             if (s == 51) { pt = Circle(h); speed = 9; }
             if (s == 52 && h < 283.6f) continue;
-            if (s == 52 || s == 55 || s == 56) { pt = O; force = s == 56 ? 1 + Sat((h - 310) / 4) * 1.6f : 1; speed = 18; }
+            if (s == 52 || s == 55 || s == 56)
+            {
+                pt = O;
+                speed = s == 56 && h > 314 ? 87 : 18;
+                force = s == 56 ? 1 + Sat((h - 311) / 3) * 2.4f : 1;
+            }
             if (s >= 4 && s != 49 && s != 57 && s != 29) Ring(pt, age, speed, force);
         }
         u[13] = new(n, walking ? 1 : 0, s == 51 ? Circle(t).X : 0, s == 51 ? Circle(t).Z : 0);

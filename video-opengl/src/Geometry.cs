@@ -35,7 +35,7 @@ unsafe partial class Film
     }
     static void Walker(V root, bool moving, bool riding)
     {
-        float clock = shot == 29 ? 166 : t;
+        float clock = shot == 29 ? 166 + .25f * dt : t;
         float gait = moving ? phase : shot == 33 ? retreatPhase() : 0;
         float retreatPhase() => E(184.2f, 186.8f, t) * 4;
         float stride = moving ? .34f : riding ? .32f : shot == 33 ? .195f : .124f;

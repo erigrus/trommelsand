@@ -42,6 +42,15 @@ float f=.155*p.y+.055*p.x+1.6*w+.22*sin(.35*p.x+.13*p.y);
 float g=.11*p.y-.117*p.x+.87*sin(.097*p.y+.04*p.x);
 return 8.*ridge(f)+4.8*ridge(g)+1.2*ridge(f*2.15-g+.34*w)+1.3*sin(.048*p.x+.034*p.y)-5.9;}
 bool crest(){return S==1||S>=2&&S<=8||S==10||S==11||S==51||S==57;}
+float moundHeight(vec2 p){
+    vec2 q=p-mound.xz;
+    float wake=smoothstep(-1.,8.,q.x);
+    q.y+=wake*.93*sin(q.x*.29);
+    vec2 r=q/vec2(mix(5.3,13.,wake),mix(3.05,3.8,wake));
+    float shoulder=dot(r,r);
+    float relief=.045*cos(1.43*q.y+.74*q.x)+.051*sin(1.07*q.x)*wake;
+    return u[8].w*exp(-shoulder)*(.95+relief);
+}
 float ground(vec2 p){
 float h=dunes(p);
 if(crest()){
@@ -52,14 +61,13 @@ if(S==51){base-=z*.29;h-=3.;}
 h=mix(base,h-5.,k);}
 if(S>=12&&S<=19)h=mix(.3*sin(.54*p.x)*smoothstep(0.,7.,abs(p.y)),h,smoothstep(8.,29.,abs(p.y)));
 if(S>=20&&S<=37)h*=smoothstep(23.,68.,length(p*vec2(.52,1)));
-if(S>=27&&S<=37){
-vec2 q=p-mound.xz;float d=length(q*vec2(q.x>0.?.29:1.,1.28));
-h+=u[8].w*exp(- .235*d)*(1.+.074*sin(q.y*1.8+p.x*.72)+.048*sin(q.x*.74))*(1.-smoothstep(-2.,-1.,p.y));}
+// The buried wake gets its own finite-source shadow in lit.frag.
+if(S>=27&&S<=37&&u[9].w<.5)h+=moundHeight(p);
 if(S>=38&&S<=48)h=mix(-.46+sin(p.x*.62)*.24,h,smoothstep(10.,34.,abs(p.y))*.65);
 if(S==55||S==56){
 float d=length(p),hole=1.-smoothstep(310.25,313.65,T);
 h*=smoothstep(6.,31.,d);
-h+=hole*(-10.*exp(-.33*d)+1.54*exp(-.032*sq(d-6.))+.16*sin(4.*d+T*9.)*exp(-.084*d));}
+h+=hole*(-10.*exp(-.33*d)+1.54*exp(-.032*sq(d-6.))+.09*sin(3.*d+T*2.)*exp(-.084*d)*(1.-smoothstep(307.5,309.5,T)));}
 return h;}
 vec2 rings(vec2 p){
 vec2 a=vec2(0);
@@ -68,11 +76,23 @@ vec4 r=u[14+i];float x=(length(r.xy-p)-r.z)/(.077+.035*r.z+.07*r.w);
 float b=r.w*exp(-.46*x*x);
 a+=vec2(b*(.091+.014*r.z),b);}
 return a;}
-vec3 shadowPos(vec3 w){
-vec3 b=normalize(cross(light,vec3(0,1,0))),d=w-aim;
-return vec3(dot(d,b),dot(d,cross(b,light)),-dot(d,light)*.44)/extent;}
+// Snap each cascade to the light's texel grid so small camera moves do not
+// slide the shadow samples across the dunes.
+vec3 shadowPos(vec3 w,bool farField){
+    float size=farField?245.:extent;
+    vec3 b=normalize(cross(light,vec3(0,1,0)));
+    mat3 view=transpose(mat3(b,cross(b,light),-light));
+    vec3 center=view*(farField?vec3(eye.x,0.,eye.z)+forward*48.:aim);
+    float texel=2.*size/u[63].w;
+    center.xy=round(center.xy/texel)*texel;
+    return (view*w-center)*vec3(1.,1.,.44)/size;
+}
+vec3 worldRay(vec2 uv){
+    vec2 shift=(uv-.5)*vec2(1.777778,1.);
+    return normalize(forward+2.*(right*shift.x+up*shift.y)/lens);
+}
 vec4 project(vec3 w){
-if(u[9].w>.5)return vec4(shadowPos(w),1);
+if(u[9].w>.5)return vec4(shadowPos(w,u[9].w>1.5),1);
 vec3 d=w-eye;float z=dot(d,forward);
 return vec4(vec2(dot(d,right)*.5625,dot(d,up))*lens,z-.08,z);}
 float night(){return smoothstep(257.55,258.7,T)*(1.-smoothstep(302.2,313.,T));}
@@ -100,4 +120,6 @@ if(T<170.4)return blend(noon,dim,smoothstep(146.,155.,T));
 if(T<232.)return blend(dim,red,smoothstep(170.5,177.,T));
 if(T<258.7)return blend(blend(red,dust,smoothstep(232.,236.6,T)),blue,night());
 return blend(blue,dawn,smoothstep(302.1,314.6,T));}
-vec2 sun(){return vec2(u[3].w,u[4].w);}
+// Shared world-space sandstorm. The front reaches the moving worm at 236.36 s.
+float stormFront(){return 329.6-13.*(T-236.36);}
+vec3 windAxis(){return vec3(-1.,.023,0.);}

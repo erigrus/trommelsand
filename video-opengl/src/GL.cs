@@ -139,7 +139,7 @@ unsafe partial class Film
         TexImage2D(tex, 0, fmt, w, h, 0, fmt == depth ? 6402 : 32993, 5121, data);
         TexParameteri(tex, 10241, slot == 0 ? 9987 : 9729); TexParameteri(tex, 10240, 9729);
         TexParameteri(tex, 10242, 33071); TexParameteri(tex, 10243, 33071);
-        if (slot == 1) TexParameteri(tex, 34892, 34894);
+        if (slot == 1 || slot == 5) TexParameteri(tex, 34892, 34894);
         return id;
     }
     static int Framebuffer(int col, int z)
@@ -168,7 +168,7 @@ unsafe partial class Film
     }
     static Q[] u = new Q[64];
     static void Use(int program) { UseProgram(program); fixed (Q* q = u) Uniform4fv(0, u.Length, (nint)q); }
-    static int grid = 640, count;
+    static int grid = 928, count;
     static void Main(string[] args)
     {
         if (args.Length == 0 || args[0] is not ("still" or "preview" or "render") ||
@@ -202,10 +202,14 @@ unsafe partial class Film
         H = W * 9 / 16;
         Init();
         if (W < 1000) { S = 1024; grid = 384; }
-        int scene = Framebuffer(Texture(0, W, H, 34842), Texture(3, W, H, depth));
+        // Resolve a 2x2 subpixel grid per shutter sample in the post pass.
+        int scene = Framebuffer(Texture(0, 2 * W, 2 * H, 34842), Texture(3, 2 * W, 2 * H, depth));
+        int farShadow = Framebuffer(0, Texture(5, S, S, depth));
+        int clouds = Framebuffer(Texture(6, W / 2, H / 2, 34842), 0);
         int shadow = Framebuffer(0, Texture(1, S, S, depth)), output = Framebuffer(Texture(4, W, H, 32856), 0);
         Titles(); ActiveTexture(33984);
         int land = Program("land", "lit"), obj = Program("obj", "lit"), sky = Program("screen", "sky"), post = Program("screen", "post"), particles = Program("dust", "dust"), occlude = Program("obj", "depth"), hill = Program("land", "depth");
+        int stormVolume = Program("screen", "storm"), blowingSand = Program("streak", "streak");
         int vbo, ibo; GenBuffers(1, (nint)(&vbo)); GenBuffers(1, (nint)(&ibo)); BindBuffer(ab, vbo); BindBuffer(eb, ibo);
         var indices = new int[grid * grid * 6];
         for (int j = 0, k = 0; j < grid; j++) for (int i = 0; i < grid; i++) { int a = j * (grid + 1) + i, b = a + grid + 1; indices[k++] = a; indices[k++] = b; indices[k++] = a + 1; indices[k++] = a + 1; indices[k++] = b; indices[k++] = b + 1; }
@@ -236,10 +240,22 @@ unsafe partial class Film
                     Use(l); DrawElements(4, indices.Length, 5125, 0);
                     if (count > 0) { EnableVertexAttribArray(0); Use(m); DrawArrays(4, 0, count); DisableVertexAttribArray(0); }
                 }
-                BindFramebuffer(fb, shadow); Viewport(0, 0, S, S); Enable(2929); Clear(256); u[9].W = 1; Draw(hill, occlude);
-                BindFramebuffer(fb, scene); Viewport(0, 0, W, H); Clear(256); Disable(2929); u[9].W = 0; Use(sky); DrawArrays(4, 0, 3);
+                Viewport(0, 0, S, S);
+                Enable(2929);
+                BindFramebuffer(fb, farShadow); Clear(256); u[9].W = 2; Draw(hill, occlude);
+                BindFramebuffer(fb, shadow); Clear(256); u[9].W = 1; Draw(hill, occlude);
+                BindFramebuffer(fb, scene); Viewport(0, 0, 2 * W, 2 * H); Clear(256); Disable(2929); u[9].W = 0; Use(sky); DrawArrays(4, 0, 3);
                 Enable(2929); Draw(land, obj);
-                Enable(3042); DepthMask(0); Use(particles); DrawArrays(0, 0, 50000); DepthMask(1); Disable(3042); Disable(2929);
+                Enable(3042); DepthMask(0); Use(particles); DrawArrays(0, 0, 50000);
+                bool inStorm = shot >= 43 && shot <= 48;
+                if (inStorm) { Use(blowingSand); DrawArrays(4, 0, 6 * 14000); }
+                DepthMask(1); Disable(3042); Disable(2929);
+                if (inStorm)
+                {
+                    BindFramebuffer(fb, clouds); Viewport(0, 0, W / 2, H / 2);
+                    Use(stormVolume); DrawArrays(4, 0, 3);
+                }
+                Viewport(0, 0, W, H);
                 BindFramebuffer(fb, output); GenerateMipmap(tex); if (sample == 1) Enable(3042); Use(post); DrawArrays(4, 0, 3); Disable(3042);
             }
             fixed (byte* data = frame) ReadPixels(0, 0, W, H, 32993, 5121, (nint)data);

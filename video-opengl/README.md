@@ -27,6 +27,10 @@ The two preview arguments are **start time** and **duration**, both in seconds.
 Try `preview 17 10` for sunrise or `preview 261 12` for the moonlit flight.
 Each preview replaces `out/preview.mp4` at 960×540 and 25 fps.
 
+To check the wind direction through the storm, use `preview 232 12`. The camera
+turns from the worm's side to a head-on view at 239.1 seconds. To check the
+last bass hits and the pause before them, use `preview 309 6`.
+
 Stay in `video-opengl/` for the remaining commands. Run the analysis again after
 changing the song, cut table, or analysis script.
 
@@ -37,8 +41,9 @@ dotnet run -c Release -- render
 Invoke-Item .\out\Trommelsand.mp4
 ```
 
-This writes **1920×1080 at 25 fps** with two shutter samples per frame, H.264 video
-and stereo AAC. Allow about 1.3 GB for the finished film with the default settings.
+This writes **1920×1080 at 25 fps** with H.264 video and stereo AAC. Each frame
+combines two shutter samples. The renderer draws each sample at 3840×2160
+and downsamples it to soften dune edges. Allow about 1.3 GB for the finished film.
 Rendering again replaces the file. Close your player first if it locks the MP4.
 
 To check the completed render, run `node scripts/verify.cjs`. It decodes the video,
