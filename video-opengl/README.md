@@ -31,6 +31,11 @@ To check the wind direction through the storm, use `preview 232 12`. The camera
 turns from the worm's side to a head-on view at 239.1 seconds. To check the
 last bass hits and the pause before them, use `preview 309 6`.
 
+The OpenGL cut keeps the camera steady on ordinary kicks and thumper strikes.
+Only the first step (0:17.41), the breach (3:20.67) and the return from black
+(4:43.64) have a brief lens accent. Adjust these in `LensAccent` in
+[Stage.cs](src/Stage.cs) independently of the footfalls and sand waves.
+
 Stay in `video-opengl/` for the remaining commands. Run the analysis again after
 changing the song, cut table, or analysis script.
 

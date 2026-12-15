@@ -68,6 +68,21 @@ unsafe partial class Film
         u[48] = new(Direction(.518f, .401f), .076f);
     }
 
+    // Editorial camera cues stay independent of the drum and thumper tracks.
+    // Ease in over three frames, then settle without a rebound.
+    static float LensAccent(int shotIndex, float time)
+    {
+        (float onset, float strength) = shotIndex switch
+        {
+            4  => (17.41f, .014f),   // First step
+            37 => (200.67f, .018f),  // Breach
+            52 => (283.64f, .020f),  // First ring after the blackout
+            _  => (0f, 0f)
+        };
+        float age = time - onset;
+        return strength * E(0, .12f, age) * (1 - E(.12f, .64f, age));
+    }
+
     static void Stage(int f, float subframe)
     {
         t = (f + subframe) / 25f;
@@ -174,21 +189,19 @@ unsafe partial class Film
         if (s >= 22 && s <= 36 && s != 29) Thumper(.75f * (1 - E(129.39f, 129.51f, t)), slam);
         if (s >= 12 && s <= 19) Bones();
         if (s >= 2 && s <= 8 || s == 10 || s == 11 || s >= 13 && s <= 23 || s == 25 || s == 26 || s == 27 || s >= 29 && s <= 36 || s >= 38 && s <= 48 || s == 51 || s == 57) Walker(feet, walking, s >= 38 && s <= 48);
-        float shock = s == 49 ? 0 : Max(kick, s >= 22 && s <= 28 ? slam : 0);
         V dir = V.Normalize(aim - cam), right = V.Normalize(V.Cross(dir, Y)), up = V.Cross(right, dir);
-        float jolt = shock * (s == 37 ? .024f : .004f) + .04f * Pulse(new[] { 17.41f, 200.67f, 283.64f }, t, 5);
-        dir = V.Normalize(dir + up * jolt * Sin(t * 111) + right * jolt * Cos(t * 79));
-        // Keep projection and inverse projection orthonormal, including kick shake.
-        right = V.Normalize(V.Cross(dir, Y));
-        up = V.Cross(right, dir);
-        u[0] = new(t, s, p, dt); u[1] = new(cam, lens * (1 + .03f * shock)); u[2] = new(dir, roll); u[3] = new(right * Cos(roll) + up * Sin(roll), 0); u[4] = new(up * Cos(roll) - right * Sin(roll), 0);
+        u[0] = new(t, s, p, dt);
+        u[1] = new(cam, lens * (1 + LensAccent(s, t)));
+        u[2] = new(dir, roll);
+        u[3] = new(right * Cos(roll) + up * Sin(roll), 0);
+        u[4] = new(up * Cos(roll) - right * Sin(roll), 0);
         u[5] = new(kick, snare, hat, wind); u[6] = new(mid, ht, note, beat); u[7] = new(feet, 0); u[8] = new(mound, moundH);
         u[9] = new(aim, 0); u[10] = new(head, dive);
         u[45] = new(Pulse(music.hat, t, 8), Pulse(hits, t, 7), subframe, 0);
         float size = Math.Clamp(V.Distance(cam, aim) * 1.6f, 7, 90);
         if (s >= 13 && s <= 19) size = Max(22, size);
         u[11] = new(V.Normalize(new V(.64f, s >= 20 && s < 30 ? 1.18f : s == 30 ? 1.18f - .92f * a : .27f, -.85f)), size);
-        u[12] = new(surge, t, slam, shock);
+        u[12] = new(surge, t, slam, 0);
         // No spray while the dune is stationary. Measure the actual approach speed.
         float speedX = (MoundX(t - .04f) - MoundX(t)) / .04f;
         u[49] = new(E(.06f, 1.64f, speedX), 0, 0, 0);
