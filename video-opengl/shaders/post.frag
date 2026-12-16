@@ -20,15 +20,12 @@ if(S>=43 && S<=48){
 }
 c=(c-.4)*1.063+.4;
 c*=1.-.235*dot(q,q);
-if(T>10.48&&T<17.4){
-float disperse=1.-smoothstep(10.45,12.42,T)+smoothstep(15.,17.33,T);
-vec2 r=vec2(uv.x,(uv.y-.068)*3.);
-float a=fbm(q*vec2(4.,47.));
-float f=sat(disperse*(.86+.84*a+.91*grain)-.1);
-r.x-=f*f*(.15+.62*grain)*(T<13.?-1.:1.);
-r.y+=f*(.6*grain-.33+a*.32);
-float txt=textureLod(title,r,0.).r*step(0.,r.y)*step(r.y,.64)*(1.-disperse*disperse);
-c=mix(c,vec3(1.,.877,.646),txt);}
+if(T>10.45&&T<16.3){
+    vec2 mark=vec2(uv.x,(uv.y-.068)*3.);
+    float ink=textureLod(title,mark,0.).r*step(0.,mark.y)*step(mark.y,.64);
+    float settle=1.-smoothstep(.0,.32,abs(titleFlight(mark)));
+    c=mix(c,vec3(1.,.877,.646),ink*settle);
+}
 if(S==57){vec2 r=vec2(uv.x,(uv.y-.236)*3.+.81);
 float txt=textureLod(title,r,0.).r*step(.64,r.y)*smoothstep(315.,316.73,T);
 c=mix(c,vec3(.071,.058,.094),txt);}

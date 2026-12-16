@@ -209,6 +209,7 @@ unsafe partial class Film
         int shadow = Framebuffer(0, Texture(1, S, S, depth)), output = Framebuffer(Texture(4, W, H, 32856), 0);
         Titles(); ActiveTexture(33984);
         int land = Program("land", "lit"), obj = Program("obj", "lit"), sky = Program("screen", "sky"), post = Program("screen", "post"), particles = Program("dust", "dust"), occlude = Program("obj", "depth"), hill = Program("land", "depth");
+        int lettering = Program("lettering", "dust");
         int stormVolume = Program("screen", "storm"), blowingSand = Program("streak", "streak");
         int vbo, ibo; GenBuffers(1, (nint)(&vbo)); GenBuffers(1, (nint)(&ibo)); BindBuffer(ab, vbo); BindBuffer(eb, ibo);
         var indices = new int[grid * grid * 6];
@@ -251,7 +252,13 @@ unsafe partial class Film
                 DrawArrays(0, 0, 34500 + 4096 * (int)u[13].X);
                 bool inStorm = shot >= 43 && shot <= 48;
                 if (inStorm) { Use(blowingSand); DrawArrays(4, 0, 6 * 14000); }
-                DepthMask(1); Disable(3042); Disable(2929);
+                Disable(2929);
+                if (f >= 8 * 25 && f < 435)
+                {
+                    Use(lettering);
+                    DrawArrays(0, 0, 3840 * 450);
+                }
+                DepthMask(1); Disable(3042);
                 if (inStorm)
                 {
                     BindFramebuffer(fb, clouds); Viewport(0, 0, W / 2, H / 2);

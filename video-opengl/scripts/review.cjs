@@ -5,11 +5,11 @@ const input = 'out/Trommelsand.mp4'
 const output = 'out/review.mp4'
 const fps = 25
 const sections = [
-  [0, 12, 'Dawn and winding crest'],
+  [0, 19, 'Dawn and windblown title'],
   [22, 27.2, 'Footfalls and weight transfer'],
   [31.12, 35.72, 'Ridge from above'],
   [89, 96.6, 'Through the ribs and out on the snare'],
-  [128.8, 133.6, 'Plant and first strikes'],
+  [124, 133.6, 'Knee flexion, plant and first strikes'],
   [138, 143.6, 'Overhead rings and hammer'],
   [176, 182.4, 'Sunset across the cut'],
   [197.2, 203.4, 'Approach and breach'],

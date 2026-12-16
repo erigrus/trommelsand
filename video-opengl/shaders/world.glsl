@@ -35,6 +35,16 @@ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 float fbm(vec2 p){
 float v=0.,a=.53;for(int j=0;j<5;j++){v+=noise(p)*a;p=mat2(1.74,1.05,-1.05,1.74)*p+13.;a*=.5;}return v;}
+// Signed seconds to arrival or since release. Both the ink and the grains
+// sample the same wind front in fixed lettering coordinates.
+float titleFlight(vec2 mark){
+    float lane=smoothstep(.10,.90,mark.x);
+    float eddy=noise(mark*vec2(12.,9.))-.5;
+    float ripple=noise(mark*vec2(54.,28.))-.5;
+    float arrive=11.08+1.33*lane+.38*eddy+.17*ripple;
+    float lift=14.31+1.28*lane+.42*eddy-.21*ripple;
+    return min(T-arrive,0.)+max(T-lift,0.);
+}
 float ridge(float x){return 1.-sqrt(.501-.5*cos(x+.64*(1.-cos(x))));}
 float dunes(vec2 p){
 float w=sin(.063*p.x+.045*p.y)+.41*sin(.159*p.x-.079*p.y);

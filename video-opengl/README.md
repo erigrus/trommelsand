@@ -24,6 +24,12 @@ Invoke-Item .\out\preview.mp4
 ```
 
 The two preview arguments are **start time** and **duration**, both in seconds.
+Use `preview 7 12` to see the opening title settle and disperse before sunrise.
+The intro uses a separate [grain pass](shaders/lettering.vert) with a shared
+`titleFlight` timing function in [world.glsl](shaders/world.glsl). Run
+`dotnet run -c Release -- still 13.4` for the fully settled title.
+Use `preview 124 6` for a side view of the knees as the walker approaches the thumper.
+
 Try `preview 17 10` for sunrise or `preview 261 12` for the moonlit flight.
 Each preview replaces `out/preview.mp4` at 960×540 and 25 fps.
 
@@ -72,7 +78,7 @@ Run `node scripts/analyse.cjs` first to pick up the earlier cut to the thumper.
 
 | Command after `dotnet run -c Release --` | What to look for |
 |---|---|
-| `preview 0 12` and `preview 22 14` | Dawn fade, curving crest, foot placement and weight transfer |
+| `preview 0 19` and `preview 22 14` | Dawn, windblown opening title, curving crest and foot placement |
 | `preview 89 8` | The cut on the snare at 91.96 s and the gust through the ribs |
 | `preview 128 16` | The first thumper strike and the rings viewed from above |
 | `preview 176 7` | A gradual sunset through the change of camera |
