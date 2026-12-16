@@ -33,6 +33,26 @@ unsafe partial class Film
     {
         Skin(9, 16, (j, w) => { float h = j * PI / 9 - PI / 2; return c + new V(x * Cos(w) * Cos(h), y * Sin(h), z * Sin(w) * Cos(h)); }, m);
     }
+    // Sweep a single sleeve of cloth around the bend. Adjacent sections share
+    // their entire rim, including on the outside of a raised knee.
+    static void Leg(V hip, V knee, V ankle, V lateral)
+    {
+        V thigh = V.Normalize(knee - hip), shin = V.Normalize(ankle - knee);
+        const float reach = .145f;
+        Skin(8, 20, (row, angle) =>
+        {
+            float u = Sat((row - 1) / 6f);
+            V tangent = V.Normalize(V.Lerp(thigh, shin, u));
+            V front = V.Normalize(V.Cross(lateral, tangent));
+            V side = V.Cross(tangent, front);
+            // Quadratic bend tangent to the two straight sections.
+            V center = knee + reach * (u * u * shin - (1 - u) * (1 - u) * thigh);
+            float radius = L(.098f, .077f, u) + .009f * Sin(PI * u);
+            if (row == 0) { center = hip; radius = .115f; }
+            if (row == 8) { center = ankle; radius = .055f; }
+            return center + radius * (Cos(angle) * front + Sin(angle) * side);
+        }, 1);
+    }
     // A curved sole rolls through push-off and heel strike around the ankle.
     static void Boot(V ankle, V heading, float pitch)
     {
@@ -111,7 +131,7 @@ unsafe partial class Film
                 V bend = V.Normalize(V.Cross(lateral, leg));
                 knee = (joint + ankle) * .5f + bend * Sqrt(Max(.0025f, .438f * .438f - .25f * leg.LengthSquared()));
             }
-            Tube(joint, knee, .115f, .09f, 1); Tube(knee, ankle, .087f, .055f, 1);
+            Leg(joint, knee, ankle, lateral);
             for (int j = 0; j < 5; j++) Tube(V.Lerp(ankle, knee, .09f + j * .106f), V.Lerp(ankle, knee, .18f + j * .106f), .071f + .004f * j, .069f + .004f * j, 2);
             Boot(ankle, heading, pitch);
             float reachPhase = sign * swing;
