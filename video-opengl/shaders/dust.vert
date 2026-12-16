@@ -114,6 +114,19 @@ if(id>=34500.){
     // The collapsing crown carries a wave of light, but no second dust burst.
     if(S==37)opacity*=smoothstep(4.,8.,length(source-mound.xz));
     size=(1.+3.*hash(seed+54.))*(1.+nt*.27);
+}else if(S==17 && id<17500.){
+    // Wind rips sand from successive rib roots as the camera clears the jaw.
+    float rib=floor(17.*a);
+    float side=b<.5?-1.:1.;
+    vec2 root=vec2(-2.85*rib,1.6*sin(.41*rib)+side*(7.1-.145*rib));
+    float age=T-(91.91+.108*rib+.61*e);
+    vec2 q=root+vec2(c-.5,hash(h+33.)-.5)*2.5;
+    float launch=ground(q);
+    q+=vec2(4.+6.*c,1.7+side*2.*e)*age;
+    float height=launch+age*(2.5+7.5*hash(h+53.)-7.*age);
+    w=vec3(q.x,height,q.y);
+    opacity=.59*smoothstep(0.,.1,age)*(1.-smoothstep(.74,1.36,age))*smoothstep(0.,.25,height-ground(q));
+    size*=1.8;
 }else if(id<17500.&&(S>=27&&S<=28||S>=30&&S<=48||S==51)){
     opacity=.53*(.85+MID);
     w=displacedSand(h,a,b,c,e,opacity);

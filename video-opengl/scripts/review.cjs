@@ -1,20 +1,20 @@
-// Extract the fourteen review points from the finished render, with the original sound.
+// Keep each transition inside its excerpt, with the original sound.
 const {execFileSync} = require('node:child_process')
 const fs = require('node:fs')
 const input = 'out/Trommelsand.mp4'
 const output = 'out/review.mp4'
 const fps = 25
 const sections = [
-  [16, 19.2, 'First step'],
-  [87.4, 91, 'Stop among the ribs'],
-  [107.12, 110.8, 'Reverse angle'],
-  [126.6, 132, 'Footfalls, plant and retreat'],
-  [186.44, 190, 'Moving dune'],
-  [199, 215, 'Breach, climb and frontal wake'],
-  [230.4, 235.6, 'Turn before the storm'],
-  [273, 281, 'Moonlit circle'],
-  [282.6, 285.72, 'Return from black'],
-  [301.2, 309.6, 'Funnel and tail']
+  [0, 12, 'Dawn and winding crest'],
+  [22, 27.2, 'Footfalls and weight transfer'],
+  [31.12, 35.72, 'Ridge from above'],
+  [89, 96.6, 'Through the ribs and out on the snare'],
+  [128.8, 133.6, 'Plant and first strikes'],
+  [138, 143.6, 'Overhead rings and hammer'],
+  [176, 182.4, 'Sunset across the cut'],
+  [197.2, 203.4, 'Approach and breach'],
+  [276, 285.72, 'Moonlit ridge, break and return'],
+  [307.4, 319.6, 'Continuous dive, last waves and dawn']
 ]
 if (!fs.existsSync(input)) throw Error('Run the full render first.')
 const args = ['-v', 'error', '-xerror', '-y']

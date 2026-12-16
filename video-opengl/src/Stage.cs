@@ -29,15 +29,38 @@ unsafe partial class Film
     static float Pulse(float[] a, float t, float k) { int i = Idx(a, t); return i < 0 ? 0 : Exp(-k * (t - a[i])); }
     static float t, p, dt, kick, snare, hat, mid, ht, beat, wind, phase, pace, offset, ride, breach, dive, rise, surge;
     static int shot;
-    static float height(float x) => shot == 11 ? -x * .4f : 0;
-    static V Path(float x) => new(x, height(x), 0);
+    // Same crest curves as ground() in world.glsl. Anchor feet, prints and the camera to the ridge.
+    static bool OnCrest => shot is >= 1 and <= 8 or 10 or 11 or 51 or 57;
+    static float Ridge(float x) => 1.48f * Sin(.176f * x) + .52f * Sin(.361f * x) + .22f * Sin(.63f * x);
+    static V Path(float x) => OnCrest
+        ? new V(x, .47f * Sin(.252f * x + 1.24f) + .13f * Sin(.51f * x) - (shot == 11 ? .4f * x : 0), Ridge(x))
+        : new V(x, 0, 0);
+    static V FootPath(float x, float side)
+    {
+        V pt = Path(x);
+        if (OnCrest) pt.Y -= Abs(side) * ((side > 0 ? .33f : .53f) + (shot == 51 ? .29f : 0) - .045f * Sin(1.6f * x));
+        return pt + side * Z;
+    }
     static float Step(float time)
     {
         int n = Idx(steps, time);
         if (n < 0) return 0; // Both shutter samples start on the same foot.
         if (n + 1 == steps.Length) return n;
         float a = steps[n], b = steps[n + 1];
-        return n + E(Max(a, b - .54f), b, time);
+        // Preserve momentum through quick steps, then settle into longer rests.
+        float span = Min(.72f, b - a);
+        float q = Sat(1 - (b - time) / span);
+        float v0 = n > 0 && b - a <= .72f ? span / Max(span, a - steps[n - 1]) : 0;
+        float v1 = n + 2 < steps.Length && steps[n + 2] - b <= .72f ? span / Max(span, steps[n + 2] - b) : 0;
+        return n + q * q * (3 - 2 * q) + q * (1 - q) * ((1 - q) * v0 - q * v1);
+    }
+    // The hammer and its rings use the same beat timestamps, including the first downstroke.
+    static float HammerPhase()
+    {
+        int i = Math.Max(0, Idx(stomps, t));
+        float period = stomps[1] - stomps[0];
+        float cycle = (t - stomps[i]) / period;
+        return cycle - Floor(cycle);
     }
     static float BackStep(int side) => side > 0 ? E(129.64f, 130.29f, t) : E(130.47f, 131.22f, t);
     static float PlantLift() => .54f * (1 - E(129.12f, 129.466f, t));
@@ -72,10 +95,9 @@ unsafe partial class Film
             16 => (1.27f, .25f, .113f),
             18 or 19 => (-.84f, .21f, .113f),
             28 => (.17f, .156f, .151f),
-            30 => (L(1.02f,.75f,a), L(.435f,.092f,a), .14f),
-            31 or 32 or 35 or 36 => (1.013f, .175f, .132f),
-            33 => (-.2f,.175f,.132f),
-            37 => (-.315f,.271f,.218f),
+            30 => (L(1.02f,.86f,a), L(.435f,.239f,a), .14f),
+            >= 31 and <= 36 => (.86f, L(.239f,.183f,E(178.72f,200.6f,t)), .14f),
+            37 => (-.315f,.173f,.14f),
             38 or 41 or 42 => (.24f,.137f,.202f),
             39 => (-1.12f, .119f, .155f),
             43 => (1.46f, .126f, .17f),
@@ -112,7 +134,7 @@ unsafe partial class Film
         mid = ht = 0; for (int j = -4; j <= 4; j++) { int b = Math.Clamp((int)(t * 100) + j, 0, bands.Length / 3 - 1) * 3; mid += bands[b] / 9; ht += bands[b + 1] / 9; }
         beat = Pulse(music.beats, t, 7);
         float note = Pulse(music.notes, t, 5);
-        wind = s == 29 ? .16f * (1 - a) : s == 49 ? 0 : .26f + mid * .48f + snare * .65f + (s < 4 ? note : 0) + (s == 17 ? 1.8f * Exp(-dt) : 0);
+        wind = s == 29 ? .16f * (1 - a) : s == 49 ? 0 : .26f + mid * .48f + snare * .65f + (s < 4 ? note : 0) + (s == 17 ? 2.2f * E(91.8f, 92.1f, t) * (1 - E(92.7f, 94.6f, t)) : 0);
         float end = s switch { <= 8 => 17.4f, 10 => 47.1f, 11 => 56.2f, >= 13 and <= 17 => 74.5f, 18 or 19 => 99.7f, 20 => 111.1f, 21 => 120.2f, _ => 0 };
         bool walking = end > 0 && s >= 4 && s != 16 && s != 17;
         pace = s == 11 ? .58f : .68f; offset = -pace * Floor(Step(end + .08f));
@@ -125,7 +147,7 @@ unsafe partial class Film
         float retreat = 1.65f * E(184.2f, 186.8f, t);
         if (s >= 22 && s <= 37) x = anchor = -1.52f - retreat + .79f * (1 - .5f * (BackStep(-1) + BackStep(1)));
         V feet = Path(x), at = Path(anchor), pole = O;
-        if (s == 51) feet = at = new V(0, 0, 0);
+        if (s == 51) feet = at = Path(0);
         ride = Head(t); breach = E(200.65f, 202.45f, t); rise = 6 * E(244.5f, 246.95f, t) - 5 * E(247.2f, 253, t);
         dive = 82 * E(302f, 310.65f, t) - 13;
         surge = Surge(t);
@@ -140,7 +162,9 @@ unsafe partial class Film
         switch (s)
         {
             case 0: C(new(-22 + 12 * p, 1 + 6 * a, 14 - 11 * p), new(2, 1, -45), 1.12f); break;
-            case 1: C(new(-5 + 4 * p, .24f + .35f * p, 1.1f), new(4, .25f, -.5f), 1.35f); break;
+            case 1:
+                float along = -12 + 6.4f * p;
+                C(Path(along) + new V(0, 4.65f - 1.4f * a, 1.2f), Path(4) + new V(0, -1.02f, -1.4f), 1.49f); break;
             case 2: C(new(-3, 1.1f, 28 - 7 * a), new(-4, 1.9f, 0), 2.1f); break;
             case 3: C(new(-1, .85f, 10 - 5 * a), new(-.45f, 1, 0), 1.38f); break;
             case 4: F(new(-2 - 10 * p, 1 + 15 * a, 7 + 27 * a), new(1, .7f, 0), 1.03f); break;
@@ -162,7 +186,16 @@ unsafe partial class Film
             case 14: F(new(-1, .4f, 6.6f), new(1, .5f, -1), 1.25f); break;
             case 15: C(new(-19 + 6 * p, 1.55f, .5f), new(0, 4.8f, 0), 1.07f); break;
             case 16: C(new(-5, .99f, 2), new(-2, 1.24f, 0), 1.46f); break;
-            case 17: C(new(14 - 24 * a, 5 + 30 * a, 16 + 39 * a), new(-16 * a, 3, 0), 1.38f); break;
+            case 17 when f < 2299:
+                // Track low through the ribs before the 91.96 s snare.
+                float rush = E(90.35f, 92.15f, t);
+                C(new(-17 + 11 * rush, 1.02f + 1.24f * rush, 1.7f - 1.4f * rush), new(-1, 2.35f, 0), 1.06f); break;
+            case 17:
+                // Reverse outside the jaw and pull up as the gust moves down the skeleton.
+                float reveal = E(91.63f, 95.26f, t);
+                float drift = E(93.7f, 100.6f, t);
+                C(new(4 + 16 * reveal - 32 * drift, 1.72f + 21 * reveal + 17 * drift, 1.5f + 22 * reveal + 35 * drift),
+                  new(-3 - 18 * drift, 2.35f + reveal, 0), 1.16f + .18f * drift, -.16f * Sin(PI * reveal)); break;
             case 18: F(new(10 + 8 * p, 1.24f + 2 * p, 3 + 5 * p), new(-1, 2.3f, 0), 1.56f); break;
             case 19: F(new(-9 + 4 * p, 1, 0), new(1, .8f, 0), 1.1f); break;
             case 20: F(new(6 - 10 * p, 2.2f, 23 - 6 * a), new(1.9f, .3f, 0), 3.7f); break;
@@ -182,7 +215,7 @@ unsafe partial class Film
             case 34: C(new(5, 27 - 6 * p, 4), new(6, 0, -3), 1.15f, -.27f); break;
             case 35: F(new(-3, 1, 3), new(.44f, 1.1f, 0), 1.43f); break;
             case 36: C(new(mx - 8 - 7 * p, 2 + 3 * p, 1 + 8 * p), new(mx - 2, 2.6f, -6), .95f, .046f * Sin(dt * 2)); break;
-            case 37: C(new(2 - 2 * a, 3 + 4 * a, 15 - 14 * a), new(0, 3.2f + 4 * breach, -6), 1.22f); break;
+            case 37: C(new(8.5f * (1 - a), 2.33f + 4.32f * a, 15 - 14 * a), new(0, 3.12f + 4 * breach, -6), 1.22f); break;
             case 38 when f < 5137:
                 // Read the grip before cutting wide on the beat.
                 float turn = .54f * MountLoad();
@@ -201,18 +234,23 @@ unsafe partial class Film
             case 47: C(rider + new V(5 - 8 * p, 1, 10 - 6 * a), rider + Y * .73f, 1.25f); break;
             case 48: C(head + new V(6, 6, 36), head - X * 7, 1.41f); break;
             case 49: C(new(0, 5, 20), new(0, 4 + 4 * a, -20), 1.16f); break;
-            case 51: C(new(-5 + 9 * p, 3.1f + .42f * p, 11), new(1, 1.85f, 0), 1.04f); break;
+            case 51: C(new(-8 + 11 * p, 4.45f + .42f * p, 11), new(1, 2.44f, 0), 1.04f); break;
             case 52: C(new(0, 28 - 12 * a, 26), O, 1.06f); break;
             case 53: C(new(-46 + 65 * p, 72 - 29 * p, 21), new(10, 0, -6), 1.01f, -.32f + .6f * p); break;
-            case 55: C(new(17 * (1 - a), 14 + 39 * a, 28 - 27 * a), new(-6 * (1 - a), 0, 0), 1.25f); break;
-            case 56: C(new(0, 52 + 38 * a, .05f), O, 1.22f, .13f * p); break;
-            case 57: C(new(1, 1.6f, 24 + 10 * p), new(-5, 2.85f, 0), 1.68f); break;
+            case 55:
+            case 56:
+                // One camera for the entire dive and coda. Keep a nonzero horizontal offset at the pole.
+                float pull = Sat((t - 302.12f) / (314.6f - 302.12f));
+                float tilt = E(301.55f, 311.86f, t);
+                C(new(17 * (1 - tilt) + .09f * tilt * (23f / 28), 14 + 76 * pull * (.36f + .64f * pull), 28 - 27.91f * tilt),
+                  new(-6 * (1 - tilt), 0, 0), 1.25f, .13f * pull); break;
+            case 57: C(new(-7, 3.8f, 21 + 10 * p), new(-4.4f, 3.2f, 0), 1.68f); break;
         }
         Sky(s, a);
         float slam = Pulse(stomps, t, 13);
-        if (s >= 22 && s <= 36 && s != 29) Thumper(PlantLift(), slam);
+        if (s >= 22 && s <= 37 && s != 29) Thumper(PlantLift(), slam);
         if (s >= 12 && s <= 19) Bones();
-        if (s >= 2 && s <= 8 || s == 10 || s == 11 || s >= 13 && s <= 23 || s == 25 || s == 26 || s == 27 || s >= 29 && s <= 36 || s >= 38 && s <= 48 || s == 51 || s == 57) Walker(feet, walking, s >= 38 && s <= 48);
+        if (s >= 2 && s <= 8 || s == 10 || s == 11 || s >= 13 && s <= 23 || s == 25 || s == 26 || s == 27 || s >= 29 && s <= 48 || s == 51 || s == 57) Walker(feet, walking, s >= 38 && s <= 48);
         V dir = V.Normalize(aim - cam), right = V.Normalize(V.Cross(dir, Y)), up = V.Cross(right, dir);
         u[0] = new(t, s, p, dt);
         u[1] = new(cam, lens * (1 + LensAccent(s, t)));
@@ -239,7 +277,7 @@ unsafe partial class Film
             u[64 + n] = new(age, speed, Round((t - age) * 100), force);
             u[14 + n++] = new(point.X, point.Z, .08f + age * speed, force * (1 - E(.15f, 2.24f, age)));
         }
-        if (s == 4) Ring(Path(.34f) + Z * .112f, t - 17.41f, 15, 2.7f);
+        if (s == 4) Ring(FootPath(.34f, .112f), t - 17.41f, 15, 2.7f);
         if (s == 52) Ring(O, t - 283.64f, 27, 3.95f);
         if (s >= 22 && s <= 28) foreach (var h in stomps) if (h <= t && t - h < 2.24f) Ring(O, t - h, 6, 1.28f);
         float[] events = walking ? steps : hits;
@@ -247,17 +285,18 @@ unsafe partial class Film
         for (int i = last; i >= 0 && i > last - 18; i--)
         {
             float h = events[i], age = Max(0, t - h), z = 50 - 16 * (h - cut.frame / 25f);
-            V pt = walking ? Path(i * pace + offset + .5f * pace) + Z * ((.5f - i % 2) * .224f) : feet;
+            V pt = walking ? FootPath(i * pace + offset + .5f * pace, (.5f - i % 2) * .224f) : feet;
             if (walking && i > last - 14) u[30 + last - i] = new(pt, 1);
             if (age > 2.24f) continue;
             // Do not relocate pulses to a new source at a cut.
-            if (s == 16 || s == 17 || (s == 18 || s == 22 || s == 38 || s == 55) && h < cut.frame / 25f) continue;
+            if (s == 16 || s == 17 || (s == 18 || s == 38 || s == 55) && h < cut.frame / 25f) continue;
             if (s == 4 && Abs(h - 17.41f) < .09f) continue;
-            if (s >= 22 && s <= 26 && stomps.Any(b => Abs(b - h) < .09f)) continue;
+            // While the mechanism runs, only its impact clock can start a wave.
+            if (s >= 22 && s <= 28) continue;
             float speed = 4, force = 1;
             if (s == 9 || s == 50 || s == 54) { pt = new(9 * Sin(i * 13.2f) + 10 * Sin((dt - age) * .69f), 0, z - 26); speed = 12; force = 1.4f; }
             if (s == 12 || s == 53) { pt = new((s == 12 ? -19 : 0) + 31 * Cos(i * 41f), 0, 22 * Sin(i * 63.3f)); speed = 18; force = 1.7f; }
-            if (s >= 20 && s <= 26) { speed = 8; if (s >= 22) { pt = O; force = .55f; } }
+            if (s == 20 || s == 21) speed = 8;
             if (s >= 27 && s <= 36 && Abs(MoundX(h) - MoundX(h + .09f)) < .006f) continue;
             if (s >= 27 && s <= 37) { pt = new V(MoundX(h), 0, -6); speed = 10; }
             if (s >= 38 && s <= 48) { pt = new(Head(h) - 4, 0, Weave(Head(h) - 4)); speed = 14; force = 1.45f; }

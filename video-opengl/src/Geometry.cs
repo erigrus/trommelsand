@@ -33,6 +33,20 @@ unsafe partial class Film
     {
         Skin(9, 16, (j, w) => { float h = j * PI / 9 - PI / 2; return c + new V(x * Cos(w) * Cos(h), y * Sin(h), z * Sin(w) * Cos(h)); }, m);
     }
+    // A curved sole rolls through push-off and heel strike around the ankle.
+    static void Boot(V ankle, V heading, float pitch)
+    {
+        V side = V.Normalize(V.Cross(heading, Y));
+        V toe = heading * Cos(pitch) + Y * Sin(pitch);
+        V normal = Y * Cos(pitch) - heading * Sin(pitch);
+        V center = ankle + .047f * toe - .033f * normal;
+        Skin(8, 14, (j, angle) =>
+        {
+            float lat = PI * (j / 8f - .5f);
+            return center + .077f * Sin(lat) * normal +
+                Cos(lat) * (.169f * Cos(angle) * toe + .081f * Sin(angle) * side);
+        }, 1);
+    }
     static void Walker(V root, bool moving, bool riding)
     {
         int firstVertex = count;
@@ -41,11 +55,23 @@ unsafe partial class Film
         float gait = moving ? phase : shot == 33 ? retreatPhase() : 0;
         float retreatPhase() => E(184.2f, 186.8f, t) * 4;
         float stride = moving ? .5f * pace : riding ? .32f : shot == 33 ? .195f : .124f;
-        float bob = moving ? .048f * Abs(Sin(PI * gait)) : 0, lean = riding ? .22f : shot == 35 ? .14f : .045f;
+        float load = moving ? Sin(PI * gait) : 0;
+        float swing = moving ? Cos(PI * gait) : 0;
+        float bob = .052f * load * load;
+        float lean = riding ? .22f : shot == 35 ? .14f : moving ? .077f + .026f * Cos(2 * PI * gait) : .045f;
+        V heading = X;
+        if (OnCrest)
+        {
+            V tangent = Path(root.X + .2f) - Path(root.X - .2f);
+            heading = V.Normalize(new V(tangent.X, 0, tangent.Z));
+        }
+        V lateral = V.Cross(heading, Y);
         if (shot == 22) bob = .044f * Abs(Sin(PI * (BackStep(-1) + BackStep(1))));
         lean += climb * .23f;
-        V hip = root + Y * ((riding ? .73f - .26f * climb : .89f) + bob) - lean * .36f * X;
-        V chest = hip + Y * .49f + X * lean, neck = chest + .105f * Y;
+        V hip = root + Y * ((riding ? .73f - .26f * climb : moving ? .855f : .89f) + bob)
+            - lean * .36f * heading + lateral * (.055f * load);
+        V chest = hip + Y * (.49f - .27f * bob) + heading * lean - lateral * (.028f * load);
+        V neck = chest + .105f * Y;
         foreach (int sign in new[] { -1, 1 })
         {
             float step = gait + (sign > 0 ? 0 : 1); step -= 2 * Floor(step * .5f);
@@ -55,19 +81,50 @@ unsafe partial class Film
             if (shot == 22)
             {
                 // In world space the support ankle stays put during the other foot's swing.
-                float swing = BackStep(sign);
-                dx = -.73f + sign * .124f - .79f * swing - root.X;
-                lift = .155f * Sin(PI * swing);
+                float back = BackStep(sign);
+                dx = -.73f + sign * .124f - .79f * back - root.X;
+                lift = .155f * Sin(PI * back);
             }
-            V ankle = root + X * dx + Z * sign * (riding ? .27f : .112f) + Y * (.091f + lift + height(dx));
-            V joint = hip + .098f * Z * sign;
+            float pitch = 0;
+            V ankle = root + X * dx + Z * sign * (riding ? .27f : .112f) + Y * (.091f + lift);
+            if (moving)
+            {
+                float flight = Sat(step - 1);
+                float arc = Sin(PI * flight);
+                // Keep the planted foot fixed. Let the trailing heel rise before the knee swings forward.
+                if (step > 1)
+                {
+                    dx += pace * (E(.05f, .95f, flight) - flight);
+                    lift = arc * (.147f + .046f * Cos(PI * flight));
+                }
+                float x = root.X + dx;
+                pitch = Atan((Path(x + .1f).Y - Path(x - .1f).Y) * 5)
+                    - .47f * Sin(2 * PI * flight) * arc;
+                ankle = FootPath(x, sign * (.112f + .024f * arc)) + Y * (.11f + lift);
+            }
+            V joint = hip + .098f * lateral * sign + .041f * swing * sign * heading;
             V knee = (joint + ankle) * .5f + X * (.075f + .75f * lift + (riding ? .14f : 0));
+            if (moving)
+            {
+                // Two rigid leg segments. Bend in the plane of travel as the ankle rises.
+                V leg = ankle - joint;
+                V bend = V.Normalize(V.Cross(lateral, leg));
+                knee = (joint + ankle) * .5f + bend * Sqrt(Max(.0025f, .438f * .438f - .25f * leg.LengthSquared()));
+            }
             Tube(joint, knee, .115f, .09f, 1); Tube(knee, ankle, .087f, .055f, 1);
             for (int j = 0; j < 5; j++) Tube(V.Lerp(ankle, knee, .09f + j * .106f), V.Lerp(ankle, knee, .18f + j * .106f), .071f + .004f * j, .069f + .004f * j, 2);
-            Ball(ankle + X * .05f - Y * .033f, .166f, .079f, .081f, 1);
-            V shoulder = chest + .191f * sign * Z - Y * .04f;
-            V elbow = shoulder - Y * .285f + Z * sign * .048f - X * (.08f + dx * .38f);
-            V hand = elbow + X * (riding ? .26f : .13f - dx * .29f) - Y * (riding ? .08f : .235f);
+            Boot(ankle, heading, pitch);
+            float reachPhase = sign * swing;
+            V shoulder = chest + .191f * sign * lateral - Y * (.04f - .018f * load * sign) - heading * (.051f * reachPhase);
+            V elbow = shoulder - Y * .285f + lateral * sign * .048f - heading * (.08f + dx * .38f);
+            V hand = elbow + heading * (riding ? .26f : .13f - dx * .29f) - Y * (riding ? .08f : .235f);
+            if (moving)
+            {
+                float angle = -.13f - .46f * reachPhase - .07f * load * sign;
+                elbow = shoulder + .304f * (Sin(angle) * heading - Cos(angle) * Y) + .043f * sign * lateral;
+                angle += .58f - .12f * reachPhase;
+                hand = elbow + .268f * (Sin(angle) * heading - Cos(angle) * Y);
+            }
             if (shot == 22 && sign == 1)
             {
                 float reach = 1 - E(129.53f, 130.23f, t);
@@ -86,15 +143,15 @@ unsafe partial class Film
         Tube(hip - Y * .13f, hip + Y * .14f, .22f, .164f, 1); Tube(hip, chest, .17f, .226f, 2);
         for (int k = 0; k < 4; k++) Tube(hip + Y * (.05f + k * .038f), hip + Y * (.084f + k * .038f), .196f, .195f, k == 2 ? 4 : 1);
         Tube(chest + Z * .19f, hip - Z * .18f + X * .16f, .034f, .038f, 4);
-        float flow = (riding ? 1.12f : .36f) + wind * .27f;
+        float flow = (riding ? 1.12f : .36f) + wind * .27f + bob * 1.35f;
         Skin(24, 56, (j, b) =>
         {
             float h = j / 24f, ang = b * .87f + .13f * PI, fold = .034f * Sin(ang * 11 + 3 * h + Sin(h * 6 - clock * 4)) + .012f * Sin(ang * 22 + h);
             float rad = .226f + .225f * h + fold;
             float wave = h * h * (.078f * Sin(ang * 5 - clock * 4) + .065f * Sin(9 * h - clock * 6 + ang));
-            return neck + new V(rad * Cos(ang) - flow * Pow(h, 1.56f) + wave, -.06f - h * 1.18f + flow * h * h * .32f + wave, rad * Sin(ang) * 1.22f + .125f * h * h * Sin(h * 8 - clock * 4));
+            return neck + new V(rad * Cos(ang) - flow * Pow(h, 1.56f) + wave, -.06f - h * 1.18f + flow * h * h * .32f + wave, rad * Sin(ang) * 1.22f + .105f * h * (load - .6f * swing) + .125f * h * h * Sin(h * 8 - clock * 4));
         }, 3);
-        V head = neck + Y * .165f + X * .047f;
+        V head = neck + Y * (.165f - .18f * bob) + heading * (.047f + .16f * bob);
         for (int side = -1; side <= 1; side += 2)
         {
             V anchor = neck + Z * side * .17f + .104f * X;
@@ -145,7 +202,7 @@ unsafe partial class Film
             Tube(baseP + Y * .41f, end, .04f, .026f, 5); Tube(end - Y * .11f, end + .06f * Y, .078f, .045f, 1);
         }
         for (int i = 0; i < 16; i++) { V r = baseP + Y * (.46f + .026f * i); Tube(r, r + Y * .018f, .096f, .096f, i % 4 == 0 ? 4 : 2, 20); }
-        float cycle = (t - 129.462f) * 1.75f; cycle -= Floor(cycle);
+        float cycle = HammerPhase();
         V hammer = baseP + Y * (.89f + (t < 166 ? .38f * E(0, .68f, cycle) * (1 - E(.79f, 1, cycle)) : 0));
         for (int i = 0; i < 9; i++)
         {

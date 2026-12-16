@@ -53,7 +53,8 @@ Rendering again replaces the file. Close your player first if it locks the MP4.
 
 To check the completed render, run `node scripts/verify.cjs`. It decodes the video,
 compares the frame count with the timeline, checks for unexpected black frames
-and reports audio correlation at five points. The ten black frames at 4:43.2 are intentional.
+and reports audio correlation at five points. The 21 frames from 4:42.80 up to the
+return at 4:43.64 must be black.
 
 ## Review the revised shots
 
@@ -71,17 +72,22 @@ Run `node scripts/analyse.cjs` first to pick up the earlier cut to the thumper.
 
 | Command after `dotnet run -c Release --` | What to look for |
 |---|---|
-| `preview 16 4` | One silhouette on the opening step |
-| `preview 87 5` and `preview 107 4` | Quiet feet at the ribs and consistent sunlight on the reverse angle |
-| `preview 126 7` | Measured steps through the drum fill, a planted thumper and two steps back |
-| `preview 186 5` | Sand lifting from the rising flank of the dune |
-| `preview 199 16` | The lip breaking the surface, the rider pulling up and the wake from the front |
-| `preview 230 6` and `preview 273 8` | Sand following the path through both turns |
-| `preview 282 4` and `preview 301 9` | One accent after black, a quiet funnel and a tapered tail |
+| `preview 0 12` and `preview 22 14` | Dawn fade, curving crest, foot placement and weight transfer |
+| `preview 89 8` | The cut on the snare at 91.96 s and the gust through the ribs |
+| `preview 128 16` | The first thumper strike and the rings viewed from above |
+| `preview 176 7` | A gradual sunset through the change of camera |
+| `preview 197 7` | Walker and thumper in the foreground as the worm surfaces |
+| `preview 276 10` | Curved moonlit ridge, full blackout and one returning wave |
+| `preview 307 13` | One continuous rise over the funnel into the last rings, followed by dawn |
 
-The 58 storyboard entries still determine shot numbers. The OpenGL edit starts
-07c at 129.12 s so the thumper can land on the beat. Within 14a the camera
-cuts from the climb to the wide ride at 205.48 s.
+The OpenGL renderer uses the 58 storyboard entries as timing markers. Sections 18
+and 19 share a continuous camera path from 302.12 to 314.60 s. The edit starts
+07c at 129.12 s so the first impact can land at 129.462 s. The hammer and waves
+share the same 105 BPM beat timestamps until the mechanism stops at 166 s.
+Within 14a the camera cuts from the climb to the wide ride at 205.48 s.
+
+Keep the crest curves in `Path` and `Ridge` in [Stage.cs](src/Stage.cs) aligned
+with `ground` in [world.glsl](shaders/world.glsl) when editing the terrain.
 
 [The particle shader](shaders/dust.vert) reconstructs the source at the instant
 each grain leaves the sand. The moving mound uses recent terrain heights, the

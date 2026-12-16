@@ -28,5 +28,7 @@ proc.stdout.on('data',data=>{
 })
 proc.on('close',status=>{
  console.log({status,decoded:i,expected:frames,blacks,jumps,stills:stills.slice(0,30)})
- if(status||i!==frames||blacks.some(k=>k>60&&k<8000&&(k<7080||k>7089)))process.exitCode=1
+ const breakFrames=Array.from({length:21},(_,j)=>7070+j)
+ if(status||i!==frames||breakFrames.some(k=>!blacks.includes(k))||
+    blacks.some(k=>k>60&&k<8000&&!breakFrames.includes(k)))process.exitCode=1
 })

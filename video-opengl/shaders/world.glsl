@@ -55,8 +55,12 @@ float moundHeight(vec2 p){return moundProfile(p,u[8]);}
 float ground(vec2 p){
 float h=dunes(p);
 if(crest()){
-float z=abs(p.y),k=smoothstep(3.,31.,z);
-float base=-z*(p.y>0.?.33:.53)+smoothstep(.0,7.,z)*.49*sin(.59*p.x+.38*p.y)+.045*sin(p.x*1.6)*min(1.,z);
+// Match Ridge and Path in Stage.cs. Only the near ridge bends, leaving distant dunes in place.
+float center=1.48*sin(.176*p.x)+.52*sin(.361*p.x)+.22*sin(.63*p.x);
+float lateral=p.y-center;
+float z=abs(lateral),k=smoothstep(3.,31.,z);
+float crown=.47*sin(.252*p.x+1.24)+.13*sin(.51*p.x);
+float base=crown-z*(lateral>0.?.33:.53)+smoothstep(.0,7.,z)*.49*sin(.59*p.x+.38*p.y)+.045*sin(p.x*1.6)*min(1.,z);
 if(S==11)base-=p.x*.4;
 if(S==51){base-=z*.29;h-=3.;}
 h=mix(base,h-5.,k);}
@@ -116,7 +120,7 @@ Look blue=palette(0x030619,0x4768a1,0xc4faff,0x4f87b6,0x070c24,.009);
 Look dawn=palette(0x687ea0,0xffd5b3,0xffefc6,0xffc49c,0x3e354e,.012);
 if(T<17.4)return blend(palette(0x060925,0x575285,0xcebbbd,0x454577,0x080c22,.015),cold,sat(T/16.+.09*HI));
 if(T<65.)return blend(gold,day,smoothstep(23.,48.,T));
-if(T<111.)return blend(day,dim,.74*smoothstep(65.,75.,T)*(1.-smoothstep(90.5,91.85,T)));
+if(T<111.)return blend(day,dim,.74*smoothstep(65.,75.,T)*(1.-smoothstep(91.82,92.35,T)));
 if(T<170.4)return blend(noon,dim,smoothstep(146.,155.,T));
 if(T<232.)return blend(dim,red,smoothstep(170.5,177.,T));
 if(T<258.7)return blend(blend(red,dust,smoothstep(232.,236.6,T)),blue,night());

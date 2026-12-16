@@ -106,6 +106,7 @@ if(material==9.)c*=1.24;}
 if(material==10.)c=vec3(.22,.047,.03)*(.25+.74*shade);
 if(material==11.)c=mix(l.shade*.64,l.sun,.43+.53*shade)*(.64+.46*n);
 c+=l.sun*(.08+.33*shadow)*rim*sat(dot(-v,light)+.54);
+if(S>=36&&S<=37&&material<6.)c+=l.sun*rim*(.19+.44*sat(normal.y));
 c*=1.+wear*.27;}
 float haze=1.-exp(-l.density*max(0.,d-2.)*(.83+.33*noise(p*.058)));
 c=mix(c,l.fog,haze);

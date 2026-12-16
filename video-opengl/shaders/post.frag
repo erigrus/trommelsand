@@ -33,7 +33,7 @@ if(S==57){vec2 r=vec2(uv.x,(uv.y-.236)*3.+.81);
 float txt=textureLod(title,r,0.).r*step(.64,r.y)*smoothstep(315.,316.73,T);
 c=mix(c,vec3(.071,.058,.094),txt);}
 c+=(grain-.5)*.043;
-if(T<3.2)c=mix(vec3(.93,.52,.33)*smoothstep(.2,1.28,T)*exp(-abs(q.y+.045)*450.-3.*abs(q.x)),c,smoothstep(1.28,3.2,T));
-if(T>=283.2&&T<283.6)c=vec3(0);
+c*=smoothstep(.0,1.82,T);
+if(T>=282.80&&T<283.64)c=vec3(0);
 c*=1.-smoothstep(319.,321.32,T);
 frag=vec4(c,.5);}
