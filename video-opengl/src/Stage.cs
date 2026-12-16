@@ -127,7 +127,7 @@ unsafe partial class Film
     {
         t = (f + subframe) / 25f;
         if (t >= 214.48f && t < 214.68f) t = 214.48f;
-        var cut = music.cuts.Last(c => c.frame <= Round(t * 25)); shot = cut.i; int s = shot;
+        var cut = music.cuts.Last(c => c.frame <= f); shot = cut.i; int s = shot;
         dt = t - cut.frame / 25f; p = dt * 25 / ((s == 57 ? music.frames : music.cuts[s + 1].frame) - cut.frame);
         float a = E(-.14f, 1.14f, p);
         kick = Pulse(hits, t + .012f, 12); snare = Pulse(music.snare, t, 6); hat = Pulse(music.hat, t, 17);

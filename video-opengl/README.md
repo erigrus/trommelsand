@@ -53,14 +53,32 @@ Invoke-Item .\out\Trommelsand.mp4
 ```
 
 This writes **1920×1080 at 25 fps** with H.264 video and stereo AAC. Each frame
-combines two shutter samples. The renderer draws each sample at 3840×2160
-and downsamples it to soften dune edges. Allow about 1.3 GB for the finished film.
+combines three shutter samples, or five on fast shots. The renderer draws
+each sample at 3840×2160 and downsamples it to soften dune edges.
+Allow about 1.3 GB for the finished film.
 Rendering again replaces the file. Close your player first if it locks the MP4.
 
 To check the completed render, run `node scripts/verify.cjs`. It decodes the video,
 compares the frame count with the timeline, checks for unexpected black frames
 and reports audio correlation at five points. The 21 frames from 4:42.80 up to the
 return at 4:43.64 must be black.
+
+## V7 lighting and camera effects
+
+- [lit.frag](shaders/lit.frag) integrates airborne dust along the view ray. Low
+  angles through the dunes pick up more haze and warm light toward the sun.
+- [optics.glsl](shaders/optics.glsl) uses scene depth for contact shadows, heat
+  shimmer over distant sand (29–166 s) and selective focus. `focusAt` uses the
+  camera target on selected close shots. `grade` blends color settings over
+  song time for dawn, noon, sunset, the storm and night.
+- [post.frag](shaders/post.frag) adds warm halation around bright areas.
+  The horizontal flare in `anamorphic` is limited to selected shots and uses
+  the visible solar disc from [sky.frag](shaders/sky.frag). Both the mountains
+  and foreground geometry mask the disc. The final title ink is composited
+  after the lens effects.
+- [GL.cs](src/GL.cs) sets the shutter duration to 45% of a frame, or 60% during
+  fast travel. Each sample updates the camera, geometry and particles. Samples
+  stay inside the current frame to preserve cuts and the black pause.
 
 ## Review the revised shots
 
@@ -73,12 +91,26 @@ node scripts/review.cjs
 Invoke-Item .\out\review.mp4
 ```
 
+For a side-by-side comparison, keep a copy of the previous full render before
+rendering V7. Both inputs must use the same timeline at 25 fps. For example,
+if you saved V6 as `out/Trommelsand-v6.mp4`, run these commands after rendering V7.
+
+```powershell
+node scripts/review.cjs .\out\Trommelsand-v6.mp4
+Invoke-Item .\out\compare.mp4
+```
+
+This uses FFmpeg's `drawtext` filter and Segoe UI Semibold on Windows. The left
+panel shows V6 and the right panel shows V7. Both modes use the same 13 excerpts
+and V7 audio. The comparison preserves the full framing at 1280×720 per panel.
+
 For a quicker check before the full render, use any one of these commands.
 Run `node scripts/analyse.cjs` first to pick up the earlier cut to the thumper.
 
 | Command after `dotnet run -c Release --` | What to look for |
 |---|---|
 | `preview 0 19` and `preview 22 14` | Dawn, windblown opening title, curving crest and foot placement |
+| `preview 41 5` and `preview 50 5` | Sunlight, distant layers of dust and heat shimmer |
 | `preview 89 8` | The cut on the snare at 91.96 s and the gust through the ribs |
 | `preview 128 16` | The first thumper strike and the rings viewed from above |
 | `preview 176 7` | A gradual sunset through the change of camera |
@@ -109,7 +141,8 @@ Invoke-Item .\out\still001.jpg
 ```
 
 Supply one or more times in seconds. Stills are numbered in argument order starting
-at `still001.jpg`. Previews and stills use one shutter sample per frame.
+at `still001.jpg`. Stills use a single sample. Previews use two shutter
+samples per frame.
 
 ## Source layout
 

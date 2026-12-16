@@ -48,13 +48,17 @@ void main(){
         float bolt=abs(v.x*.52+v.z*.61-.39*sin(floor(T*5.)*62.)+.17*(fbm(vec2(v.y*14.,floor(T*5.)))-.5));
         c+=vec3(1.,.76,.49)*flash()*(1.4*exp(-bolt*185.)+exp(-bolt*13.));
     }
+    // Alpha stores the inverse visible solar disc for the lens pass.
+    float solar=disc*(1.-.53*obsc);
     // Both mountain layers are opaque, including where they cross the solar disc.
     for(int i=0;i<2;++i){
         float mtn=fbm(skyUV.xx*vec2(5.,1.)+6.9+float(i)*7.94);
         float line=.007+(.138-.057*float(i))*mtn*mtn;
         float aa=clamp(fwidth(line-v.y)*.65,.0003,.002);
         vec3 rock=mix(l.fog,l.shade,.137+.103*float(i)-.061*(1.-smoothstep(0.,.05,v.y)));
-        c=mix(rock,c,smoothstep(line-aa,line+aa,v.y));
+        float clearSky=smoothstep(line-aa,line+aa,v.y);
+        c=mix(rock,c,clearSky);
+        solar*=clearSky;
     }
-    frag=vec4(c,1);
+    frag=vec4(c,1.-solar);
 }

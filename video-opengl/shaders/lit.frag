@@ -108,8 +108,18 @@ if(material==11.)c=mix(l.shade*.64,l.sun,.43+.53*shade)*(.64+.46*n);
 c+=l.sun*(.08+.33*shadow)*rim*sat(dot(-v,light)+.54);
 if(S>=36&&S<=37&&material<6.)c+=l.sun*rim*(.19+.44*sat(normal.y));
 c*=1.+wear*.27;}
-float haze=1.-exp(-l.density*max(0.,d-2.)*(.83+.33*noise(p*.058)));
-c=mix(c,l.fog,haze);
+// Integrate an exponential dust layer between the eye and the surface.
+// A long ray along the floor meets more dust than one above the crests.
+float startH=max(-6.,eye.y);
+float deltaH=(max(-6.,world.y)-startH)/21.;
+float column=exp(-startH/21.)*(abs(deltaH)<.001?1.:(1.-exp(-deltaH))/deltaH);
+float strata=.82+.29*noise(p*.046+world.y*.014);
+float tau=l.density*max(0.,d-2.)*(.42+.70*column)*strata;
+float haze=1.-exp(-tau);
+float sunward=pow(sat(dot(v,u[46].xyz)),6.)*(1.-nt);
+vec3 scatter=tint(l.fog,l.sun,.165*sunward);
+scatter=tint(scatter,l.top,.13*smoothstep(12.,60.,world.y));
+c=mix(c,scatter,haze);
 c+=l.sun*exp(-length(v-u[46].xyz)*3.65)*.068*(1.-nt)*sat(1.+v.y);
 c+=l.sun*flash()*(.13+.61*sat(nd));
 frag=vec4(c,1);}

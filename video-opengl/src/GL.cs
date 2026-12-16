@@ -126,7 +126,9 @@ unsafe partial class Film
             if (good == 0) { GetShaderInfoLog(sh, 8192, 0, (nint)err); throw new Exception(Marshal.PtrToStringAnsi((nint)err)); }
             AttachShader(pr, sh);
         }
-        Shader(File.ReadAllText("shaders/" + vert + ".vert"), 35633); Shader(frag == "depth" ? "void main(){}" : File.ReadAllText("shaders/" + frag + ".frag"), 35632);
+        Shader(File.ReadAllText("shaders/" + vert + ".vert"), 35633);
+        string prefix = frag == "post" ? File.ReadAllText("shaders/optics.glsl") + "\n" : "";
+        Shader(frag == "depth" ? "void main(){}" : prefix + File.ReadAllText("shaders/" + frag + ".frag"), 35632);
         LinkProgram(pr); GetProgramiv(pr, 35714, (nint)(&ok));
         if (ok == 0) { GetProgramInfoLog(pr, 8192, 0, (nint)err); throw new Exception(Marshal.PtrToStringAnsi((nint)err)); }
         return pr;
@@ -231,10 +233,17 @@ unsafe partial class Film
         var stream = ff.StandardInput.BaseStream; var timer = Stopwatch.StartNew(); int done = 0;
         foreach (int f in frames)
         {
-            int samples = preview || still ? 1 : 2;
+            // Keep the shutter within this frame. Fast travel gets a longer exposure
+            // and more temporal samples. Never blend across an edit or the blackout.
+            int sceneIndex = music.cuts.Last(c => c.frame <= f).i;
+            bool fast = sceneIndex is 9 or 12 or 17 or >= 36 and <= 40 or >= 42 and <= 48 or 50 or 53 or 54 or 55;
+            int samples = still ? 1 : preview ? 2 : fast ? 5 : 3;
+            float shutter = fast ? .60f : .45f;
             for (int sample = 0; sample < samples; sample++)
             {
-                count = 0; Array.Clear(u); Stage(f, sample * .335f); u[63] = new Q(W, H, grid, S);
+                count = 0; Array.Clear(u); Stage(f, shutter * sample / samples);
+                u[45].W = 1f / (sample + 1);
+                u[63] = new Q(W, H, grid, S);
                 fixed (Q* p = mesh) BufferData(ab, count * 16, (nint)p, 35040);
                 void Draw(int l, int m)
                 {
@@ -265,7 +274,7 @@ unsafe partial class Film
                     Use(stormVolume); DrawArrays(4, 0, 3);
                 }
                 Viewport(0, 0, W, H);
-                BindFramebuffer(fb, output); GenerateMipmap(tex); if (sample == 1) Enable(3042); Use(post); DrawArrays(4, 0, 3); Disable(3042);
+                BindFramebuffer(fb, output); GenerateMipmap(tex); if (sample > 0) Enable(3042); Use(post); DrawArrays(4, 0, 3); Disable(3042);
             }
             fixed (byte* data = frame) ReadPixels(0, 0, W, H, 32993, 5121, (nint)data);
             stream.Write(frame); done++;
