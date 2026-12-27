@@ -10,15 +10,11 @@ unsafe partial class Film
         music = System.Text.Json.JsonSerializer.Deserialize<Song>(File.ReadAllText("out/edit.json"));
         bands = MemoryMarshal.Cast<byte, float>(File.ReadAllBytes("out/bands.bin")).ToArray();
         hits = music.kick.Concat(new float[] { 17.41f, 37.99f, 56.26f, 74.55f, 90.55f, 111.13f, 129.49f, 170.47f, 175.32f, 175.64f, 180.76f, 186.87f }).Order().Aggregate(new System.Collections.Generic.List<float>(), (a, x) => { if (a.Count == 0 || x - a[^1] > .09f) a.Add(x); return a; }).ToArray();
-        // Limit the cadence while preserving the original kick track for the music.
-        var plants = new System.Collections.Generic.List<float>();
-        float Strength(float h) => bands[(int)Round(h * 100) * 3 + 2];
-        foreach (float h in hits.Where(h => h < 129.12f))
-        {
-            if (plants.Count == 0 || h - plants[^1] >= .4f) plants.Add(h);
-            else if (plants.Count > 1 && Strength(h) > Strength(plants[^1])) plants[^1] = h;
-        }
-        steps = plants.ToArray();
+        // Compare adjacent kicks in 10 ms analysis ticks. Even a long roll
+        // has just one landing, on its first hit, regardless of amplitude.
+        steps = hits.TakeWhile(h => h < 129.12f)
+            .Where((h, i) => i == 0 || Round(h * 100) - Round(hits[i - 1] * 100) >= 40)
+            .ToArray();
         stomps = music.beats.Where(b => b >= 129.4f && b < 166).ToArray();
     }
     static V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ, O = V.Zero;
@@ -44,7 +40,8 @@ unsafe partial class Film
     static float Step(float time)
     {
         int n = Idx(steps, time);
-        if (n < 0) return 0; // Both shutter samples start on the same foot.
+        // Swing into the first landing while the camera is still closing in.
+        if (n < 0) return E(steps[0] - .64f, steps[0], time) - 1;
         if (n + 1 == steps.Length) return n;
         float a = steps[n], b = steps[n + 1];
         // Preserve momentum through quick steps, then settle into longer rests.
@@ -136,7 +133,7 @@ unsafe partial class Film
         float note = Pulse(music.notes, t, 5);
         wind = s == 29 ? .16f * (1 - a) : s == 49 ? 0 : .26f + mid * .48f + snare * .65f + (s < 4 ? note : 0) + (s == 17 ? 2.2f * E(91.8f, 92.1f, t) * (1 - E(92.7f, 94.6f, t)) : 0);
         float end = s switch { <= 8 => 17.4f, 10 => 47.1f, 11 => 56.2f, >= 13 and <= 17 => 74.5f, 18 or 19 => 99.7f, 20 => 111.1f, 21 => 120.2f, _ => 0 };
-        bool walking = end > 0 && s >= 4 && s != 16 && s != 17;
+        bool walking = end > 0 && s >= 3 && s != 16 && s != 17;
         pace = s == 11 ? .58f : .68f; offset = -pace * Floor(Step(end + .08f));
         if (s >= 13 && s <= 17) offset = -2.3f - pace * Step(88.2f);
         if (s == 18 || s == 19) offset = -2 - pace * Step(99.7f);
@@ -277,11 +274,10 @@ unsafe partial class Film
             u[64 + n] = new(age, speed, Round((t - age) * 100), force);
             u[14 + n++] = new(point.X, point.Z, .08f + age * speed, force * (1 - E(.15f, 2.24f, age)));
         }
-        if (s == 4) Ring(FootPath(.34f, .112f), t - 17.41f, 15, 2.7f);
         if (s == 52) Ring(O, t - 283.64f, 27, 3.95f);
         if (s >= 22 && s <= 28) foreach (var h in stomps) if (h <= t && t - h < 2.24f) Ring(O, t - h, 6, 1.28f);
         float[] events = walking ? steps : hits;
-        int last = Idx(events, t + .009f);
+        int last = Idx(events, walking ? t : t + .009f);
         for (int i = last; i >= 0 && i > last - 18; i--)
         {
             float h = events[i], age = Max(0, t - h), z = 50 - 16 * (h - cut.frame / 25f);
@@ -290,7 +286,7 @@ unsafe partial class Film
             if (age > 2.24f) continue;
             // Do not relocate pulses to a new source at a cut.
             if (s == 16 || s == 17 || (s == 18 || s == 38 || s == 55) && h < cut.frame / 25f) continue;
-            if (s == 4 && Abs(h - 17.41f) < .09f) continue;
+            if (s == 4 && i == 0) { Ring(pt, age, 15, 2.7f); continue; }
             // While the mechanism runs, only its impact clock can start a wave.
             if (s >= 22 && s <= 28) continue;
             float speed = 4, force = 1;

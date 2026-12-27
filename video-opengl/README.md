@@ -30,6 +30,13 @@ The intro uses a separate [grain pass](shaders/lettering.vert) with a shared
 `dotnet run -c Release -- still 13.4` for the fully settled title.
 Use `preview 124 6` for a side view of the knees as the walker approaches the thumper.
 
+For the sand walk, [Stage.cs](src/Stage.cs) groups consecutive kicks less
+than 400 ms apart. The foot lands on the first hit of each group, leaving
+a print and starting one ring.
+A louder follow-up hit or a long roll cannot move the landing or add a step.
+Try `preview 120.2 10` to see the last five-hit group at 127.99 s and the
+switch to the thumper's independent beat clock.
+
 Try `preview 17 10` for sunrise or `preview 261 12` for the moonlit flight.
 Each preview replaces `out/preview.mp4` at 960×540 and 25 fps.
 
@@ -91,18 +98,21 @@ node scripts/review.cjs
 Invoke-Item .\out\review.mp4
 ```
 
-For a side-by-side comparison, keep a copy of the previous full render before
-rendering V7. Both inputs must use the same timeline at 25 fps. For example,
-if you saved V6 as `out/Trommelsand-v6.mp4`, run these commands after rendering V7.
+For a side-by-side comparison, save the previous full render under a separate
+name before rendering again. Both inputs must use the same timeline at 25 fps.
+For example, to review just the walking shots against a saved V7 render, run
+these commands after rendering the new version.
 
 ```powershell
-node scripts/review.cjs .\out\Trommelsand-v6.mp4
+node scripts/review.cjs --steps .\out\Trommelsand-v7.mp4
 Invoke-Item .\out\compare.mp4
 ```
 
 This uses FFmpeg's `drawtext` filter and Segoe UI Semibold on Windows. The left
-panel shows V6 and the right panel shows V7. Both modes use the same 13 excerpts
-and V7 audio. The comparison preserves the full framing at 1280×720 per panel.
+panel shows the saved render and the right panel shows the current render.
+Each panel preserves the full framing at 1280×720. The sound comes from the
+current render. Omit `--steps` for the standard 13 excerpts, or run
+`node scripts/review.cjs --steps` for four full-HD excerpts of the current walk.
 
 For a quicker check before the full render, use any one of these commands.
 Run `node scripts/analyse.cjs` first to pick up the earlier cut to the thumper.
